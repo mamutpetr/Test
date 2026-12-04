@@ -21,6 +21,9 @@ import {
 import { decodeRecoveryKey } from "matrix-js-sdk/lib/crypto-api";
 import { decryptAttachment, encryptAttachment, type IEncryptedFile } from "matrix-encrypt-attachment";
 import {
+  ARCHIVE_TAG,
+  FORWARDED_KEY,
+  type SearchHit,
   ADMIN_LEVEL,
   OWNER_LEVEL,
   ANNOUNCEMENT_EVENT,
@@ -418,15 +421,19 @@ export class PovistkaClient {
       myPowerLevel: this.powerLevel(room.roomId),
       memberCount: room.getJoinedMemberCount(),
       peerId,
+      archived: !!room.tags[ARCHIVE_TAG],
+      pinned: (room.currentState.getStateEvents(EventType.RoomPinnedEvents, "")?.getContent()?.pinned as string[] | undefined) ?? [],
     };
   }
 
-  chats(): ChatSummary[] {
+  /** Active chats, or only archived ones. Archive is a private room tag (synced across devices). */
+  chats(opts: { archived?: boolean } = {}): ChatSummary[] {
     return this.mx
       .getRooms()
       .filter((r) => ["join", "invite"].includes(r.getMyMembership() ?? ""))
       .filter((r) => r.getType() !== "m.space")
       .map((r) => this.summarise(r))
+      .filter((ch) => ch.archived === !!opts.archived)
       .sort((a, b) => {
         if (a.membership !== b.membership) return a.membership === "invite" ? -1 : 1;
         return (b.lastMessage?.ts ?? 0) - (a.lastMessage?.ts ?? 0);
@@ -682,6 +689,7 @@ export class PovistkaClient {
         pending: !!e.status && e.status !== EventStatus.SENT,
         failed: e.status === EventStatus.NOT_SENT,
         encrypted: e.isEncrypted(),
+        forwarded: !!content[FORWARDED_KEY],
       });
     }
     return out;
@@ -730,6 +738,64 @@ export class PovistkaClient {
     for (const e of room.getPendingEvents()) {
       if (e.status === EventStatus.NOT_SENT) await this.mx.resendEvent(e, room);
     }
+  }
+
+  async setArchived(roomId: string, archived: boolean): Promise<void> {
+    if (archived) await this.mx.setRoomTag(roomId, ARCHIVE_TAG, {});
+    else await this.mx.deleteRoomTag(roomId, ARCHIVE_TAG);
+  }
+
+  /** Pinned messages are room state: the server enforces who may pin (power levels). */
+  async setPinned(roomId: string, eventId: string, pinned: boolean): Promise<void> {
+    const current = this.chat(roomId)?.pinned ?? [];
+    const next = pinned ? [eventId, ...current.filter((x) => x !== eventId)] : current.filter((x) => x !== eventId);
+    await this.mx.sendStateEvent(roomId, EventType.RoomPinnedEvents, { pinned: next } as never, "");
+  }
+
+  /**
+   * Forwards a message. Text is re-sent; for E2EE photos the same ciphertext is
+   * referenced with its key, inside the (encrypted) new message.
+   */
+  async forward(fromRoomId: string, eventId: string, toRoomId: string): Promise<string> {
+    const room = this.mx.getRoom(fromRoomId);
+    const ev =
+      room?.findEventById(eventId) ??
+      [...(room?.getLiveTimeline().getEvents() ?? []), ...(room?.getPendingEvents() ?? [])].find((e) => e.getId() === eventId);
+    if (!ev || ev.isDecryptionFailure()) throw new Error("message not available");
+    const c = ev.getContent();
+    const toEncrypted = !!this.mx.getRoom(toRoomId)?.hasEncryptionStateEvent();
+    if (c.msgtype === MsgType.Image && c.file && !toEncrypted) {
+      // Never leak an E2EE file key into an unencrypted room.
+      throw new Error("an encrypted photo can't be forwarded to a public room");
+    }
+    const base =
+      ev.getType() === ANNOUNCEMENT_EVENT
+        ? { msgtype: MsgType.Text, body: c.body }
+        : c.msgtype === MsgType.Image
+          ? { msgtype: MsgType.Image, body: c.body, info: c.info, url: c.url, file: c.file }
+          : { msgtype: MsgType.Text, body: stripReplyFallback(String(c.body ?? "")) };
+    const res = await this.mx.sendEvent(toRoomId, EventType.RoomMessage, {
+      ...base,
+      [FORWARDED_KEY]: { from: ev.getSender() },
+    } as never);
+    return res.event_id;
+  }
+
+  /**
+   * Full-text search ON THE DEVICE over decrypted history that is loaded
+   * locally. The server never sees E2EE text, so it can't search it.
+   */
+  searchMessages(term: string): SearchHit[] {
+    const q = term.trim().toLocaleLowerCase("uk");
+    if (q.length < 2) return [];
+    const hits: SearchHit[] = [];
+    for (const ch of [...this.chats(), ...this.chats({ archived: true })]) {
+      if (ch.membership !== "join") continue;
+      for (const m of this.messages(ch.id)) {
+        if (m.body && m.body.toLocaleLowerCase("uk").includes(q)) hits.push({ roomId: ch.id, roomName: ch.name, message: m });
+      }
+    }
+    return hits.sort((a, b) => b.message.ts - a.message.ts).slice(0, 50);
   }
 
   // ------------------------------------------------------------------ media

@@ -191,3 +191,57 @@ test("dark theme and English", async ({ browser }) => {
   await expect(page.getByTestId("chat-row-Тарас Тестовий")).toBeVisible();
   await page.screenshot({ path: shots("05-dark-en") });
 });
+
+test("stage 1: forward, pin, archive, on-device search", async ({ browser }) => {
+  const olena = await signIn(browser, "olena");
+  const taras = await signIn(browser, "taras");
+  const s = `${stamp}-s1`;
+
+  // a fresh group with Taras to forward into
+  await olena.getByTestId("tab-communities").click();
+  await olena.getByTestId("new-group").click();
+  const groupName = `Форвард ${s}`;
+  await olena.getByTestId("group-name").fill(groupName);
+  await olena.getByTestId("group-create").click();
+  await olena.getByTestId("invite-link").waitFor();
+
+  await olena.goto("/");
+  await olena.getByTestId("tab-search").click();
+  await olena.getByTestId("search-input").fill("@taras");
+  await olena.getByTestId("write-@taras").click();
+  const text = `Паляниця для пересилання ${s}`;
+  await send(olena, text);
+  await expect(msg(olena, text)).toBeVisible();
+
+  // pin in the DM
+  await msg(olena, text).click();
+  await olena.getByTestId("action-pin").click();
+  await expect(olena.getByTestId("pinned-banner")).toContainText(text);
+
+  // forward to the group
+  await msg(olena, text).click();
+  await olena.getByTestId("action-forward").click();
+  await olena.getByTestId(`forward-to-${groupName}`).click();
+  await expect(msg(olena, text)).toBeVisible();
+  await expect(msg(olena, text)).toContainText("Переслано");
+
+  // Taras: on-device search finds the DM message
+  await taras.getByTestId("chat-row-Олена Тестова").waitFor();
+  await taras.getByTestId("tab-search").click();
+  await taras.getByTestId("search-input").fill(`Паляниця для пересилання ${s}`);
+  await expect(taras.getByTestId(`found-${text.slice(0, 30)}`).first()).toBeVisible();
+
+  // Olena archives the DM: it leaves Inbox and shows up under Archive
+  await olena.goto("/");
+  await olena.getByTestId("chat-row-Тарас Тестовий").click();
+  await olena.getByTestId("open-info").click();
+  await olena.getByTestId("toggle-archive").click();
+  await olena.goto("/");
+  await expect(olena.getByTestId("chat-row-Тарас Тестовий")).toHaveCount(0);
+  await olena.getByTestId("toggle-archive-view").click();
+  await olena.getByTestId("chat-row-Тарас Тестовий").click();
+  await olena.getByTestId("open-info").click();
+  await olena.getByTestId("toggle-archive").click(); // restore for other runs
+  await olena.goto("/");
+  await expect(olena.getByTestId("chat-row-Тарас Тестовий")).toBeVisible();
+});

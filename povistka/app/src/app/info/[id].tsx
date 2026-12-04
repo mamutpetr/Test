@@ -34,7 +34,7 @@ function Info() {
       </Screen>
     );
   }
-  const isAdmin = chat.myPowerLevel >= ADMIN_LEVEL;
+  const isAdmin = chat.myPowerLevel >= ADMIN_LEVEL && chat.kind !== "direct";
   const link = client.inviteLink(roomId);
   const run = async (fn: () => Promise<unknown>) => {
     setMsg(null);
@@ -140,6 +140,13 @@ function Info() {
         ) : null}
 
         <View style={{ height: 24 }} />
+        <Button
+          testID="toggle-archive"
+          title={chat.archived ? t.unarchive : t.archive}
+          kind="secondary"
+          onPress={() => void run(() => client.setArchived(roomId, !chat.archived))}
+          style={{ marginBottom: 10 }}
+        />
         <Button
           title={t.leave}
           kind="danger"

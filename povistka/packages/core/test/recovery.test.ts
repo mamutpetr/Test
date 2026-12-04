@@ -4,11 +4,11 @@
  */
 import { afterAll, expect, it } from "vitest";
 import { PovistkaClient } from "../src/index";
-import { connect, testUsers, until } from "./helpers";
+import { connect, disconnect, testUsers, until } from "./helpers";
 
 const U = testUsers();
 const clients: PovistkaClient[] = [];
-afterAll(() => clients.forEach((c) => c.stop()));
+afterAll(() => disconnect(...clients));
 
 it("new device restores E2EE history with the recovery key, and not without it", async () => {
   const olena = await connect(U.olena);

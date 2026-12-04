@@ -8,7 +8,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { login, parseInviteLink, PovistkaClient } from "../src/index";
-import { BASE, connect, pngBytes, raw, testUsers, until } from "./helpers";
+import { BASE, connect, disconnect, pngBytes, raw, testUsers, until } from "./helpers";
 
 const U = testUsers();
 let olena: PovistkaClient;
@@ -20,9 +20,7 @@ beforeAll(async () => {
   [olena, taras, stranger] = await Promise.all([connect(U.olena), connect(U.taras), connect(U.stranger)]);
 });
 
-afterAll(() => {
-  for (const c of [olena, taras, stranger]) c?.stop();
-});
+afterAll(() => disconnect(olena, taras, stranger));
 
 describe("1:1 chat", () => {
   let dm = "";

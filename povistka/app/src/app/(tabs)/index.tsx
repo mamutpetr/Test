@@ -1,15 +1,18 @@
+import { useState } from "react";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { authed, useClient, useClientState } from "../../lib/session";
 import { useTheme } from "../../lib/theme";
 import { useT } from "../../lib/i18n";
-import { Empty, Screen, Wordmark } from "../../ui/kit";
+import { Button, Empty, Screen, Wordmark } from "../../ui/kit";
 import { ChatRow } from "../../ui/ChatRow";
 import { Icon } from "../../ui/icons";
 
 function Inbox() {
   const client = useClient();
-  const chats = useClientState((cl) => cl.chats().filter((ch) => ch.kind === "direct"));
+  const [showArchive, setShowArchive] = useState(false);
+  const chats = useClientState((cl) => cl.chats({ archived: showArchive }).filter((ch) => ch.kind === "direct"));
+  const archivedCount = useClientState((cl) => cl.chats({ archived: true }).filter((ch) => ch.kind === "direct").length);
   const offline = useClientState((cl) => cl.connection === "offline");
   const router = useRouter();
   const { c } = useTheme();
@@ -29,6 +32,17 @@ function Inbox() {
       <FlatList
         data={chats}
         keyExtractor={(x) => x.id}
+        ListHeaderComponent={
+          archivedCount > 0 || showArchive ? (
+            <Button
+              testID="toggle-archive-view"
+              title={showArchive ? `← ${t.back}` : `${t.archiveTitle} · ${archivedCount}`}
+              kind="ghost"
+              onPress={() => setShowArchive(!showArchive)}
+              style={{ alignSelf: "flex-start" }}
+            />
+          ) : undefined
+        }
         ListEmptyComponent={<Empty text={t.noChats} />}
         renderItem={({ item }) => (
           <ChatRow

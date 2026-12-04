@@ -31,6 +31,7 @@ function Chat() {
   const [editing, setEditing] = useState<Message | null>(null);
   const [selected, setSelected] = useState<Message | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [forwarding, setForwarding] = useState<Message | null>(null);
 
   useEffect(() => {
     setActiveRoom(roomId);
@@ -56,6 +57,8 @@ function Chat() {
   }
 
   const isAdmin = chat.myPowerLevel >= ADMIN_LEVEL;
+  const pinnedMsg = chat.pinned.length ? all.find((m) => m.id === chat.pinned[0]) : undefined;
+  const canPin = isAdmin || chat.kind === "direct";
   const isGroup = chat.kind === "group";
   const isChannel = chat.kind === "channel";
   const shown = isGroup ? all.filter((m) => (tab === "announcements" ? m.kind === "announcement" : m.kind !== "announcement")) : all;
@@ -76,13 +79,11 @@ function Chat() {
         title={chat.name}
         subtitle={subtitle}
         back
-        onTitlePress={chat.kind !== "direct" ? () => router.push({ pathname: "/info/[id]", params: { id: roomId } }) : undefined}
+        onTitlePress={() => router.push({ pathname: "/info/[id]", params: { id: roomId } })}
         right={
-          chat.kind !== "direct" ? (
-            <Pressable testID="open-info" accessibilityLabel={t.info} onPress={() => router.push({ pathname: "/info/[id]", params: { id: roomId } })} hitSlop={10}>
-              <Icon name="more" color={c.text} />
-            </Pressable>
-          ) : null
+          <Pressable testID="open-info" accessibilityLabel={t.info} onPress={() => router.push({ pathname: "/info/[id]", params: { id: roomId } })} hitSlop={10}>
+            <Icon name="more" color={c.text} />
+          </Pressable>
         }
       />
       {isGroup ? (
@@ -103,6 +104,17 @@ function Chat() {
               </Pressable>
             );
           })}
+        </View>
+      ) : null}
+      {pinnedMsg ? (
+        <View testID="pinned-banner" style={{ flexDirection: "row", gap: 8, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: c.surface, borderBottomWidth: 1, borderBottomColor: c.border }}>
+          <View style={{ width: 3, backgroundColor: c.accent, borderRadius: 2 }} />
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: c.accent, fontWeight: "700", fontSize: 12 }}>{t.pinned}</Text>
+            <Text numberOfLines={1} style={{ color: c.text }}>
+              {pinnedMsg.body || "📷"}
+            </Text>
+          </View>
         </View>
       ) : null}
       {cryptoBlocked ? <Text style={{ backgroundColor: c.surfaceAlt, color: c.textMuted, padding: 10, fontSize: 13 }}>{t.e2eeUnavailable}</Text> : null}
@@ -149,11 +161,28 @@ function Chat() {
           <Text style={{ color: c.bg }}>{toast}</Text>
         </Pressable>
       ) : null}
+      <ForwardPicker
+        m={forwarding}
+        fromRoomId={roomId}
+        onClose={() => setForwarding(null)}
+        onDone={(toId) => {
+          setForwarding(null);
+          router.push({ pathname: "/chat/[id]", params: { id: toId } });
+        }}
+        onError={(e) => {
+          setForwarding(null);
+          setToast(e);
+        }}
+      />
       <Actions
         m={selected}
         mine={selected?.sender === client.userId}
         canModerate={isAdmin}
         canReply={canPost}
+        pinned={!!selected && chat.pinned.includes(selected.id)}
+        canPin={canPin}
+        onPin={(m, pin) => void client.setPinned(roomId, m.id, pin).catch((e: Error) => setToast(e.message))}
+        onForward={(m) => setForwarding(m)}
         onClose={() => setSelected(null)}
         onReply={(m) => {
           setEditing(null);
@@ -225,6 +254,7 @@ function Bubble({
           </View>
         ) : null}
         {showSender && !mine ? <Text style={{ color: c.accent, fontWeight: "700", fontSize: 13 }}>{m.senderName}</Text> : null}
+        {m.forwarded ? <Text style={{ color: fg, opacity: 0.7, fontSize: 12, fontStyle: "italic" }}>↪ {t.forwarded}</Text> : null}
         {m.replyTo ? (
           <View style={{ borderLeftWidth: 3, borderLeftColor: c.accent, paddingLeft: 8, opacity: 0.85 }}>
             <Text style={{ color: fg, fontWeight: "700", fontSize: 12 }}>{m.replyTo.senderName}</Text>
@@ -266,6 +296,10 @@ function Actions(props: {
   mine: boolean;
   canModerate: boolean;
   canReply: boolean;
+  pinned: boolean;
+  canPin: boolean;
+  onPin: (m: Message, pin: boolean) => void;
+  onForward: (m: Message) => void;
   onClose: () => void;
   onReply: (m: Message) => void;
   onEdit: (m: Message) => void;
@@ -285,6 +319,8 @@ function Actions(props: {
   const items: { label: string; fn: () => void; danger?: boolean; id: string }[] = [];
   if (props.canReply) items.push({ id: "reply", label: t.reply, fn: act(props.onReply) });
   if (m.body) items.push({ id: "copy", label: t.copy, fn: act(props.onCopy) });
+  if (m.kind !== "undecryptable" && m.kind !== "unsupported") items.push({ id: "forward", label: t.forward, fn: act(props.onForward) });
+  if (props.canPin) items.push({ id: "pin", label: props.pinned ? t.unpin : t.pin, fn: act((mm) => props.onPin(mm, !props.pinned)) });
   if (mine && (m.kind === "text" || m.kind === "announcement")) items.push({ id: "edit", label: t.edit, fn: act(props.onEdit) });
   if (mine || props.canModerate) items.push({ id: "delete", label: t.delete, fn: act(props.onDelete), danger: true });
   if (!mine) items.push({ id: "report", label: t.report, fn: act(props.onReport), danger: true });
@@ -435,6 +471,61 @@ function Composer({
         </Pressable>
       </View>
     </View>
+  );
+}
+
+function ForwardPicker({
+  m,
+  fromRoomId,
+  onClose,
+  onDone,
+  onError,
+}: {
+  m: Message | null;
+  fromRoomId: string;
+  onClose: () => void;
+  onDone: (roomId: string) => void;
+  onError: (msg: string) => void;
+}) {
+  const client = useClient();
+  const { c } = useTheme();
+  const { t } = useT();
+  if (!m) return null;
+  const targets = client
+    .chats()
+    .filter((ch) => ch.membership === "join" && ch.id !== fromRoomId)
+    .filter((ch) => ch.kind !== "channel" || ch.myPowerLevel >= ADMIN_LEVEL)
+    .filter((ch) => !ch.encrypted || client.e2ee);
+  return (
+    <Modal transparent animationType="fade" visible onRequestClose={onClose}>
+      <Pressable style={{ flex: 1, backgroundColor: "#0008", justifyContent: "flex-end" }} onPress={onClose}>
+        <Pressable style={{ backgroundColor: c.surface, padding: 16, borderTopLeftRadius: 20, borderTopRightRadius: 20, maxHeight: "70%" }}>
+          <Text style={{ color: c.text, fontWeight: "700", fontSize: 17, marginBottom: 8 }}>{t.forwardTo}</Text>
+          <FlatList
+            data={targets}
+            keyExtractor={(x) => x.id}
+            renderItem={({ item }) => (
+              <Pressable
+                testID={`forward-to-${item.name}`}
+                style={{ paddingVertical: 12 }}
+                onPress={() =>
+                  void client
+                    .forward(fromRoomId, m.id, item.id)
+                    .then(() => onDone(item.id))
+                    .catch((e: Error) => onError(e.message))
+                }
+              >
+                <Text style={{ color: c.text, fontSize: 16 }}>
+                  {item.kind === "channel" ? "📣 " : item.encrypted ? "🔒 " : ""}
+                  {item.name}
+                </Text>
+              </Pressable>
+            )}
+          />
+          <Button title={t.cancel} kind="secondary" onPress={onClose} />
+        </Pressable>
+      </Pressable>
+    </Modal>
   );
 }
 

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { FlatList, View } from "react-native";
 import { useRouter } from "expo-router";
 import { authed, useClient, useClientState } from "../../lib/session";
@@ -7,7 +8,9 @@ import { ChatRow } from "../../ui/ChatRow";
 
 function Communities() {
   const client = useClient();
-  const chats = useClientState((cl) => cl.chats().filter((ch) => ch.kind !== "direct"));
+  const [showArchive, setShowArchive] = useState(false);
+  const chats = useClientState((cl) => cl.chats({ archived: showArchive }).filter((ch) => ch.kind !== "direct"));
+  const archivedCount = useClientState((cl) => cl.chats({ archived: true }).filter((ch) => ch.kind !== "direct").length);
   const router = useRouter();
   const { t } = useT();
   return (
@@ -20,6 +23,17 @@ function Communities() {
       <FlatList
         data={chats}
         keyExtractor={(x) => x.id}
+        ListHeaderComponent={
+          archivedCount > 0 || showArchive ? (
+            <Button
+              testID="toggle-archive-view"
+              title={showArchive ? `← ${t.back}` : `${t.archiveTitle} · ${archivedCount}`}
+              kind="ghost"
+              onPress={() => setShowArchive(!showArchive)}
+              style={{ alignSelf: "flex-start" }}
+            />
+          ) : undefined
+        }
         ListEmptyComponent={<Empty text={t.noCommunities} />}
         renderItem={({ item }) => (
           <ChatRow

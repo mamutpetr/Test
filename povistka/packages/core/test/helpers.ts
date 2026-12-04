@@ -47,3 +47,12 @@ export function pngBytes(): Uint8Array {
   const base = Buffer.from(b64, "base64");
   return new Uint8Array(Buffer.concat([base, Buffer.from(`povistka-${Date.now()}-${Math.random()}`)]));
 }
+
+/** Logs the test device out so test runs don't pile up devices on the account. */
+export async function disconnect(...clients: (PovistkaClient | undefined)[]): Promise<void> {
+  await Promise.all(clients.map(async (c) => {
+    if (!c) return;
+    c.stop();
+    await c.mx.logout().catch(() => undefined);
+  }));
+}

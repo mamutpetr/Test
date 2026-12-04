@@ -26,6 +26,8 @@ export interface ChatSummary {
   memberCount: number;
   /** For direct chats: the other side. */
   peerId?: string;
+  archived: boolean;
+  pinned: string[];
 }
 
 export interface ImageInfo {
@@ -65,6 +67,13 @@ export interface Message {
   failed: boolean;
   /** Event was E2EE on the wire. */
   encrypted: boolean;
+  forwarded: boolean;
+}
+
+export interface SearchHit {
+  roomId: string;
+  roomName: string;
+  message: Message;
 }
 
 export interface UserHit {
@@ -95,6 +104,8 @@ export interface DeviceInfo {
 
 export const ANNOUNCEMENT_EVENT = "ua.povistka.announcement";
 export const CHAT_KIND_EVENT = "ua.povistka.kind";
+export const ARCHIVE_TAG = "ua.povistka.archive";
+export const FORWARDED_KEY = "ua.povistka.forwarded";
 export const ADMIN_LEVEL = 50;
 export const MODERATOR_LEVEL = 25;
 /** Room creator in room v12+ (cannot be demoted). */

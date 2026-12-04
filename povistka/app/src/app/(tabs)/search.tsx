@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { parseInviteLink, type PublicRoomHit, type UserHit } from "@povistka/core";
-import { authed, useClient } from "../../lib/session";
+import { authed, useClient, useClientState } from "../../lib/session";
 import { useTheme } from "../../lib/theme";
 import { useT } from "../../lib/i18n";
 import { Avatar, Button, Card, Empty, Field, Header, Screen, SectionTitle } from "../../ui/kit";
@@ -15,6 +15,7 @@ function Search() {
   const [q, setQ] = useState("");
   const [people, setPeople] = useState<UserHit[]>([]);
   const [rooms, setRooms] = useState<PublicRoomHit[]>([]);
+  const local = useClientState((cl) => (link ? [] : cl.searchMessages(q)));
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const link = parseInviteLink(q);
@@ -137,7 +138,23 @@ function Search() {
             )}
           </View>
         ))}
-        {q.trim() && !link && people.length === 0 && rooms.length === 0 ? <Empty text={t.nothingFound} /> : null}
+        {local.length > 0 ? <SectionTitle>{t.messagesSection}</SectionTitle> : null}
+        {local.map((h) => (
+          <Pressable
+            key={h.message.id}
+            testID={`found-${h.message.body.slice(0, 30)}`}
+            onPress={() => router.push({ pathname: "/chat/[id]", params: { id: h.roomId } })}
+            style={{ paddingVertical: 8, gap: 2 }}
+          >
+            <Text style={{ color: c.textMuted, fontSize: 12 }}>
+              {h.roomName} · {h.message.senderName}
+            </Text>
+            <Text style={{ color: c.text }} numberOfLines={2}>
+              {h.message.body}
+            </Text>
+          </Pressable>
+        ))}
+        {q.trim() && !link && people.length === 0 && rooms.length === 0 && local.length === 0 ? <Empty text={t.nothingFound} /> : null}
       </ScrollView>
     </Screen>
   );
