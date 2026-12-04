@@ -1,2 +1,2 @@
-export * from "./model.js";
-export * from "./client.js";
+export * from "./model";
+export * from "./client";

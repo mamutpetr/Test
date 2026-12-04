@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { login, PovistkaClient, type Session } from "../src/index.js";
+import { login, PovistkaClient, type Session } from "../src/index";
 
 export const BASE = process.env.HOMESERVER_URL ?? "http://localhost:8008";
 

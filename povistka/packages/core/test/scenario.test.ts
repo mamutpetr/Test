@@ -7,8 +7,8 @@
  * Requires: docker compose up (see README) and `npm run users`.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { login, parseInviteLink, PovistkaClient } from "../src/index.js";
-import { BASE, connect, pngBytes, raw, testUsers, until } from "./helpers.js";
+import { login, parseInviteLink, PovistkaClient } from "../src/index";
+import { BASE, connect, pngBytes, raw, testUsers, until } from "./helpers";
 
 const U = testUsers();
 let olena: PovistkaClient;

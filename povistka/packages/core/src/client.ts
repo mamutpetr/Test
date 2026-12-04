@@ -34,9 +34,16 @@ import {
   type ReactionSummary,
   type Session,
   type UserHit,
-} from "./model.js";
+} from "./model";
 
 type Listener = () => void;
+
+export interface IncomingNotice {
+  roomId: string;
+  senderName: string;
+  roomName: string;
+  kind: ChatKind;
+}
 
 export interface StartOptions {
   /**
@@ -94,6 +101,8 @@ export class PovistkaClient {
   private _ready = false;
   private _e2ee = false;
   private knocked = new Set<string>();
+  private incoming = new Set<(n: IncomingNotice) => void>();
+  private syncState: SyncState | null = null;
   private mediaCache = new Map<string, Promise<Uint8Array>>();
 
   constructor(session: Session) {
@@ -151,6 +160,8 @@ export class PovistkaClient {
     mx.on(MatrixEventEvent.Decrypted, this.notify);
     mx.on(ClientEvent.Room, this.notify);
     mx.on(ClientEvent.AccountData, this.notify);
+    mx.on(RoomEvent.Timeline, this.onLiveEvent);
+    mx.on(ClientEvent.Sync, this.onSyncState);
 
     const firstSync = new Promise<void>((resolve, reject) => {
       const onSync = (state: SyncState): void => {
@@ -169,6 +180,44 @@ export class PovistkaClient {
     this._ready = true;
     this.notify();
   }
+
+  /** "online" while sync works; "offline" when the server is unreachable. */
+  get connection(): "online" | "offline" {
+    return this.syncState === SyncState.Error || this.syncState === SyncState.Reconnecting ? "offline" : "online";
+  }
+
+  private onSyncState = (state: SyncState, prev: SyncState | null): void => {
+    this.syncState = state;
+    // Offline send queue: when the connection comes back, resend what failed.
+    if (state === SyncState.Syncing && (prev === SyncState.Error || prev === SyncState.Reconnecting)) {
+      for (const room of this.mx.getRooms()) void this.retryFailed(room.roomId).catch(() => undefined);
+    }
+    this.notify();
+  };
+
+  /**
+   * Notifications carry only "<name> · new message" — never the text, so
+   * nothing private ends up on the lock screen or in a push payload.
+   */
+  onIncoming(fn: (n: IncomingNotice) => void): () => void {
+    this.incoming.add(fn);
+    return () => this.incoming.delete(fn);
+  }
+
+  private onLiveEvent = (ev: MatrixEvent, room: Room | undefined, toStart: boolean | undefined, removed: boolean, data: { liveEvent?: boolean }): void => {
+    if (!this._ready || toStart || removed || !data?.liveEvent || !room) return;
+    if (ev.getSender() === this.userId) return;
+    const t = ev.getType();
+    if (t !== EventType.RoomMessage && t !== EventType.RoomMessageEncrypted && t !== ANNOUNCEMENT_EVENT) return;
+    if (ev.getRelation()?.rel_type === RelationType.Replace) return;
+    const notice: IncomingNotice = {
+      roomId: room.roomId,
+      senderName: ev.sender?.name ?? ev.getSender() ?? "",
+      roomName: this.summarise(room).name,
+      kind: this.roomKind(room),
+    };
+    for (const fn of this.incoming) fn(notice);
+  };
 
   stop(): void {
     this.mx.stopClient();
@@ -431,6 +480,20 @@ export class PovistkaClient {
       displayName: m.name,
       reason: m.events.member?.getContent().reason,
     }));
+  }
+
+  async loadMembers(roomId: string): Promise<void> {
+    await this.mx.getRoom(roomId)?.loadMembersIfNeeded();
+    this.notify();
+  }
+
+  members(roomId: string): { userId: string; displayName: string; powerLevel: number }[] {
+    const room = this.mx.getRoom(roomId);
+    if (!room) return [];
+    return room
+      .getJoinedMembers()
+      .map((m) => ({ userId: m.userId, displayName: m.name, powerLevel: this.powerLevel(roomId, m.userId) }))
+      .sort((a, b) => b.powerLevel - a.powerLevel || a.displayName.localeCompare(b.displayName));
   }
 
   async approve(roomId: string, userId: string): Promise<void> {

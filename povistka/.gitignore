@@ -11,3 +11,4 @@ ios/
 test-results/
 playwright-report/
 .test-state/
+public/*.wasm

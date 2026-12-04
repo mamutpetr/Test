@@ -1,0 +1,147 @@
+/// <reference types="node" />
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { expect, test, type Browser, type Page } from "@playwright/test";
+
+const users = JSON.parse(readFileSync(join(__dirname, "../../server/data/test-users.json"), "utf8")) as Record<
+  "olena" | "taras" | "stranger",
+  { username: string; password: string; userId: string }
+>;
+const stamp = Date.now().toString(36);
+const shots = (name: string) => join(__dirname, "../test-results", `${name}.png`);
+
+// 1x1 PNG
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+
+async function signIn(browser: Browser, who: keyof typeof users): Promise<Page> {
+  // Separate browser contexts = separate clients with their own storage and keys.
+  const ctx = await browser.newContext();
+  const page = await ctx.newPage();
+  await page.goto("/");
+  await page.getByTestId("login-username").fill(users[who].username);
+  await page.getByTestId("login-password").fill(users[who].password);
+  await page.getByTestId("login-submit").click();
+  await expect(page.getByTestId("tab-inbox")).toBeVisible({ timeout: 60_000 });
+  return page;
+}
+
+/** A message bubble (screens below in the stack stay mounted, so scope by testID). */
+const msg = (page: Page, text: string) => page.getByTestId(`msg-${text.slice(0, 40)}`).last();
+
+async function send(page: Page, text: string) {
+  await page.getByTestId("composer").fill(text);
+  await page.getByTestId("send").click();
+}
+
+test("two accounts: DM, photo, reply, reaction, private group, channel, restart, stranger", async ({ browser }) => {
+  const olena = await signIn(browser, "olena");
+  const taras = await signIn(browser, "taras");
+
+  // --- find each other by @nick and talk (E2EE)
+  await olena.getByTestId("tab-search").click();
+  await olena.getByTestId("search-input").fill("@taras");
+  await olena.getByTestId("write-@taras").click();
+  await expect(olena.getByText("Наскрізне шифрування")).toBeVisible();
+  const hello = `Привіт, Тарасе ${stamp}`;
+  await send(olena, hello);
+
+  await taras.getByTestId("chat-row-Олена Тестова").click();
+  await expect(msg(taras, hello)).toBeVisible();
+
+  // --- photo, encrypted on Olena's device, decrypted on Taras's
+  const chooser = olena.waitForEvent("filechooser");
+  await olena.getByTestId("attach").click();
+  await (await chooser).setFiles({ name: "photo.png", mimeType: "image/png", buffer: PNG });
+  const img = taras.getByTestId("chat-image").last();
+  await expect(img).toBeVisible();
+  await expect
+    .poll(async () => taras.locator("img").evaluateAll((els) => els.some((e) => (e as HTMLImageElement).src.startsWith("blob:") && (e as HTMLImageElement).naturalWidth > 0)))
+    .toBe(true);
+
+  // --- reply + reaction
+  await msg(taras, hello).click();
+  await taras.getByTestId("action-reply").click();
+  const answer = `Привіт, Олено ${stamp}`;
+  await send(taras, answer);
+  await expect(msg(olena, answer)).toBeVisible();
+  await expect(msg(olena, answer).getByText(hello)).toBeVisible(); // quote
+
+  await msg(taras, hello).click();
+  await taras.getByTestId("react-👍").click();
+  await expect(olena.getByTestId(`reactions-${hello.slice(0, 40)}`).last().getByTestId("reaction-👍-1")).toBeVisible();
+  await olena.screenshot({ path: shots("01-olena-dm") });
+
+  // --- private group via invite link + join request
+  await olena.goto("/");
+  await olena.getByTestId("tab-communities").click();
+  await olena.getByTestId("new-group").click();
+  const groupName = `Сусіди ${stamp}`;
+  await olena.getByTestId("group-name").fill(groupName);
+  await olena.getByTestId("group-create").click();
+  const link = (await olena.getByTestId("invite-link").textContent())!.trim();
+  expect(link).toMatch(/^povistka:join\//);
+
+  await taras.goto("/");
+  await taras.getByTestId("tab-search").click();
+  await taras.getByTestId("search-input").fill(link);
+  await taras.getByTestId("request-join").click();
+  await expect(taras.getByText("Заявку надіслано")).toBeVisible();
+
+  await olena.getByTestId("approve-@taras").click();
+  await taras.getByTestId("tab-communities").click();
+  await taras.getByTestId(`chat-row-${groupName}`).click();
+
+  await olena.goto("/");
+  await olena.getByTestId("tab-communities").click();
+  await olena.getByTestId(`chat-row-${groupName}`).click();
+  const groupMsg = `Збори в суботу ${stamp}`;
+  await send(olena, groupMsg);
+  await expect(msg(taras, groupMsg)).toBeVisible();
+
+  await olena.getByTestId("tab-announcements").click();
+  const notice = `Вода буде відключена ${stamp}`;
+  await send(olena, notice);
+  await taras.getByTestId("tab-announcements").click();
+  await expect(msg(taras, notice)).toBeVisible();
+  await taras.screenshot({ path: shots("02-taras-group-announcements") });
+
+  // --- public channel
+  await olena.goto("/");
+  await olena.getByTestId("tab-communities").click();
+  await olena.getByTestId("new-channel").click();
+  const channelName = `Новини двору ${stamp}`;
+  await olena.getByTestId("channel-name").fill(channelName);
+  await olena.getByTestId("channel-create").click();
+  const post = `Перший пост ${stamp}`;
+  await send(olena, post);
+  await expect(msg(olena, post)).toBeVisible();
+
+  await taras.goto("/");
+  await taras.getByTestId("tab-search").click();
+  await taras.getByTestId("search-input").fill(stamp);
+  await taras.getByTestId(`subscribe-${channelName}`).click();
+  await expect(msg(taras, post)).toBeVisible();
+  await expect(taras.getByText("Публікують лише адміністратори")).toBeVisible();
+  await taras.screenshot({ path: shots("03-taras-channel") });
+
+  // --- restart the client: history restores and still decrypts
+  // Full page reload = cold start: session from storage, keys from IndexedDB.
+  await taras.reload();
+  await expect(msg(taras, post)).toBeVisible({ timeout: 60_000 }); // deep link survives too
+  await taras.goto("/");
+  await expect(taras.getByTestId("tab-inbox")).toBeVisible({ timeout: 60_000 });
+  await taras.getByTestId("chat-row-Олена Тестова").click();
+  await expect(msg(taras, hello)).toBeVisible();
+  await expect(msg(taras, answer)).toBeVisible();
+
+  // --- stranger: can't find or enter the private group
+  const stranger = await signIn(browser, "stranger");
+  await stranger.getByTestId("tab-search").click();
+  await stranger.getByTestId("search-input").fill(groupName);
+  await expect(stranger.getByText("Нічого не знайдено")).toBeVisible();
+  await stranger.getByTestId("search-input").fill(link);
+  await stranger.getByTestId("request-join").click();
+  await stranger.getByTestId("tab-communities").click();
+  await expect(stranger.getByTestId(`chat-row-${groupName}`)).toHaveCount(0);
+  await stranger.screenshot({ path: shots("04-stranger") });
+});
