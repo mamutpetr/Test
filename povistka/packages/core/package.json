@@ -1,0 +1,22 @@
+{
+  "name": "@povistka/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "matrix-encrypt-attachment": "^1.0.3",
+    "matrix-js-sdk": "^45.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "fake-indexeddb": "^6.2.8",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "name": "povistka",
+  "private": true,
+  "workspaces": ["packages/*", "app"],
+  "scripts": {
+    "setup": "./scripts/setup.sh",
+    "server:up": "docker compose up -d --wait",
+    "server:down": "docker compose down",
+    "users": "node scripts/create-test-users.mjs",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "eslint .",
+    "test": "npm test -w @povistka/core",
+    "test:e2e": "npm run e2e -w @povistka/app"
+  }
+}
