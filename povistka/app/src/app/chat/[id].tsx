@@ -230,8 +230,9 @@ function Bubble({
     <View style={{ alignItems: announcement ? "stretch" : mine ? "flex-end" : "flex-start" }}>
       <Pressable
         testID={`msg-${m.body.slice(0, 40)}`}
-        onPress={m.failed ? onRetry : onPress}
-        onLongPress={onPress}
+        // Actions need the server event ID: wait until the message is actually sent.
+        onPress={m.failed ? onRetry : m.pending ? undefined : onPress}
+        onLongPress={m.pending ? undefined : onPress}
         style={{
           maxWidth: announcement ? undefined : "82%",
           backgroundColor: bg,

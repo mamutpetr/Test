@@ -15,10 +15,10 @@ function Search() {
   const [q, setQ] = useState("");
   const [people, setPeople] = useState<UserHit[]>([]);
   const [rooms, setRooms] = useState<PublicRoomHit[]>([]);
-  const local = useClientState((cl) => (link ? [] : cl.searchMessages(q)));
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const link = parseInviteLink(q);
+  const local = useClientState((cl) => (link ? [] : cl.searchMessages(q)));
 
   useEffect(() => {
     setMsg(null);

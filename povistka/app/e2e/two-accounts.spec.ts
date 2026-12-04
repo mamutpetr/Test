@@ -94,6 +94,8 @@ test("two accounts: DM, photo, reply, reaction, private group, channel, restart,
   await olena.goto("/");
   await olena.getByTestId("tab-communities").click();
   await olena.getByTestId(`chat-row-${groupName}`).click();
+  // Megolm keys go to members the sender's device knows about: wait until Olena sees Taras joined.
+  await expect(olena.getByText("2 учасники").last()).toBeVisible();
   const groupMsg = `Збори в суботу ${stamp}`;
   await send(olena, groupMsg);
   await expect(msg(taras, groupMsg)).toBeVisible();
@@ -212,6 +214,7 @@ test("stage 1: forward, pin, archive, on-device search", async ({ browser }) => 
   const text = `Паляниця для пересилання ${s}`;
   await send(olena, text);
   await expect(msg(olena, text)).toBeVisible();
+  await expect(msg(olena, text)).not.toContainText("надсилається");
 
   // pin in the DM
   await msg(olena, text).click();
