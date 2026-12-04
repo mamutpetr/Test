@@ -18,6 +18,7 @@ import {
   type MatrixEvent,
   type Room,
 } from "matrix-js-sdk";
+import { decodeRecoveryKey } from "matrix-js-sdk/lib/crypto-api";
 import { decryptAttachment, encryptAttachment, type IEncryptedFile } from "matrix-encrypt-attachment";
 import {
   ADMIN_LEVEL,
@@ -101,6 +102,7 @@ export class PovistkaClient {
   private _ready = false;
   private _e2ee = false;
   private knocked = new Set<string>();
+  private recoveryKey: Uint8Array<ArrayBuffer> | null = null;
   private incoming = new Set<(n: IncomingNotice) => void>();
   private syncState: SyncState | null = null;
   private mediaCache = new Map<string, Promise<Uint8Array>>();
@@ -113,6 +115,13 @@ export class PovistkaClient {
       userId: session.userId,
       deviceId: session.deviceId,
       timelineSupport: true,
+      cryptoCallbacks: {
+        // Secret storage is unlocked only with the user's recovery key, held in memory.
+        getSecretStorageKey: async ({ keys }) => {
+          const id = Object.keys(keys)[0];
+          return this.recoveryKey && id ? [id, this.recoveryKey] : null;
+        },
+      },
     });
   }
 
@@ -280,6 +289,56 @@ export class PovistkaClient {
         session,
       });
     }
+  }
+
+  // -------------------------------------------------------- access recovery
+
+  /** True when this account has server-side encrypted key backup + secret storage. */
+  async recoveryEnabled(): Promise<boolean> {
+    const crypto = this.mx.getCrypto();
+    if (!crypto) return false;
+    // Account-level: a new device sees it too (before it has unlocked anything).
+    const [keyId, backup] = await Promise.all([this.mx.secretStorage.getDefaultKeyId(), crypto.getKeyBackupInfo()]);
+    return !!keyId && !!backup;
+  }
+
+  /**
+   * Sets up cross-signing, secret storage and encrypted key backup. Returns the
+   * recovery key: the ONLY way to read old E2EE history on a new device. The
+   * server stores only ciphertext of the backup.
+   */
+  async setupRecovery(password: string): Promise<string> {
+    const crypto = this.mx.getCrypto();
+    if (!crypto) throw new Error("E2EE is not available on this device");
+    const key = await crypto.createRecoveryKeyFromPassphrase();
+    this.recoveryKey = key.privateKey;
+    await crypto.bootstrapCrossSigning({
+      setupNewCrossSigning: true,
+      authUploadDeviceSigningKeys: async (makeRequest) => {
+        await makeRequest({ type: "m.login.password", identifier: { type: "m.id.user", user: this.userId }, password });
+      },
+    });
+    await crypto.bootstrapSecretStorage({
+      createSecretStorageKey: async () => key,
+      setupNewSecretStorage: true,
+      setupNewKeyBackup: true,
+    });
+    if (!key.encodedPrivateKey) throw new Error("recovery key was not generated");
+    return key.encodedPrivateKey;
+  }
+
+  /** On a new device: unlock the key backup with the recovery key and decrypt old history. */
+  async restoreWithRecoveryKey(recoveryKey: string): Promise<number> {
+    const crypto = this.mx.getCrypto();
+    if (!crypto) throw new Error("E2EE is not available on this device");
+    this.recoveryKey = decodeRecoveryKey(recoveryKey.trim());
+    await crypto.loadSessionBackupPrivateKeyFromSecretStorage();
+    // Also pull the cross-signing keys so this device becomes verified.
+    await crypto.bootstrapCrossSigning({});
+    await crypto.checkKeyBackupAndEnable();
+    const res = await crypto.restoreKeyBackup();
+    this.notify();
+    return res.imported;
   }
 
   // ------------------------------------------------------------------ chats

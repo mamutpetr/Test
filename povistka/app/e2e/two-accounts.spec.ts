@@ -145,3 +145,49 @@ test("two accounts: DM, photo, reply, reaction, private group, channel, restart,
   await expect(stranger.getByTestId(`chat-row-${groupName}`)).toHaveCount(0);
   await stranger.screenshot({ path: shots("04-stranger") });
 });
+
+test("access recovery: a new browser reads old E2EE history only after entering the recovery key", async ({ browser }) => {
+  const taras = await signIn(browser, "taras");
+  const olena = await signIn(browser, "olena");
+  await taras.getByTestId("open-profile").click();
+  await taras.getByTestId("recovery-password").or(taras.getByTestId("recovery-input")).first().waitFor();
+  if (await taras.getByTestId("recovery-input").isVisible()) await taras.getByText("Створити новий ключ").click();
+  await taras.getByTestId("recovery-password").fill(users.taras.password);
+  await taras.getByTestId("recovery-create").click();
+  const key = (await taras.getByTestId("recovery-key").textContent())!.trim();
+  expect(key.split(" ").length).toBeGreaterThan(8);
+
+  const secret = `Секрет для відновлення ${stamp}`;
+  await olena.getByTestId("tab-search").click();
+  await olena.getByTestId("search-input").fill("@taras");
+  await olena.getByTestId("write-@taras").click();
+  await send(olena, secret);
+  await taras.goto("/");
+  await taras.getByTestId("chat-row-Олена Тестова").click();
+  await expect(msg(taras, secret)).toBeVisible();
+  await taras.waitForTimeout(3000); // let the key backup upload
+
+  const newPhone = await signIn(browser, "taras");
+  await newPhone.getByTestId("chat-row-Олена Тестова").click();
+  await expect(newPhone.getByText("Немає ключа для розшифрування на цьому пристрої").last()).toBeVisible();
+  await expect(msg(newPhone, secret)).toHaveCount(0);
+  await newPhone.goto("/profile");
+  await newPhone.getByTestId("recovery-input").fill(key);
+  await newPhone.getByTestId("recovery-restore").click();
+  await expect(newPhone.getByText(/Відновлено ключів: [1-9]/)).toBeVisible();
+  await newPhone.goto("/");
+  await newPhone.getByTestId("chat-row-Олена Тестова").click();
+  await expect(msg(newPhone, secret)).toBeVisible();
+});
+
+test("dark theme and English", async ({ browser }) => {
+  const page = await signIn(browser, "olena");
+  await page.getByTestId("open-profile").click();
+  await page.getByText("Темна").click();
+  await page.getByText("English").click();
+  await expect(page.getByText("Active devices")).toBeVisible();
+  await page.goto("/");
+  await expect(page.getByText("Inbox")).toBeVisible();
+  await expect(page.getByTestId("chat-row-Тарас Тестовий")).toBeVisible();
+  await page.screenshot({ path: shots("05-dark-en") });
+});

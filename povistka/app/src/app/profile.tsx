@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
+import * as Clipboard from "expo-clipboard";
 import type { DeviceInfo } from "@povistka/core";
 import { authed, useClient, useSession } from "../lib/session";
 import { useTheme, type ThemeMode } from "../lib/theme";
@@ -78,6 +79,8 @@ function Profile() {
         <SectionTitle>{t.e2ee}</SectionTitle>
         <Text style={{ color: c.textMuted }}>{client.e2ee ? `🔒 ${t.e2eeOn}` : t.e2eeUnavailable}</Text>
 
+        {client.e2ee ? <Recovery /> : null}
+
         <SectionTitle>{t.devices}</SectionTitle>
         {msg ? <Text style={{ color: c.danger, marginBottom: 8 }}>{msg}</Text> : null}
         {devices.map((d) => (
@@ -129,3 +132,81 @@ function Profile() {
 }
 
 export default authed(Profile);
+
+function Recovery() {
+  const client = useClient();
+  const { c } = useTheme();
+  const { t } = useT();
+  const [enabled, setEnabled] = useState<boolean | null>(null);
+  const [password, setPassword] = useState("");
+  const [key, setKey] = useState<string | null>(null);
+  const [entered, setEntered] = useState("");
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [creating, setCreating] = useState(false);
+
+  useEffect(() => {
+    void client.recoveryEnabled().then(setEnabled).catch(() => setEnabled(false));
+  }, [client]);
+
+  const run = async (fn: () => Promise<void>) => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      await fn();
+    } catch (e) {
+      setMsg(`${t.error}: ${(e as Error).message}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <SectionTitle>{t.recovery}</SectionTitle>
+      <Card style={{ gap: 10 }}>
+        <Text style={{ color: c.textMuted }}>{enabled ? t.recoveryOn : t.recoveryOff}</Text>
+        {key ? (
+          <>
+            <Text style={{ color: c.text }}>{t.recoveryShow}</Text>
+            <Text testID="recovery-key" selectable style={{ color: c.text, fontFamily: "monospace", backgroundColor: c.surfaceAlt, padding: 10, borderRadius: 8 }}>
+              {key}
+            </Text>
+            <Button title={t.copy} kind="secondary" onPress={() => void Clipboard.setStringAsync(key).then(() => setMsg(t.copied))} />
+          </>
+        ) : creating || enabled === false ? (
+          <>
+            <Field label={t.revokePassword} secureTextEntry value={password} onChangeText={setPassword} testID="recovery-password" />
+            <Button
+              testID="recovery-create"
+              title={t.recoveryCreate}
+              busy={busy}
+              disabled={!password}
+              onPress={() =>
+                void run(async () => {
+                  setKey(await client.setupRecovery(password));
+                  setPassword("");
+                  setEnabled(true);
+                  setCreating(false);
+                })
+              }
+            />
+          </>
+        ) : enabled ? (
+          <>
+            <Field label={t.recoveryEnter} value={entered} onChangeText={setEntered} autoCapitalize="none" autoCorrect={false} testID="recovery-input" />
+            <Button
+              testID="recovery-restore"
+              title={t.recoveryRestore}
+              busy={busy}
+              disabled={!entered.trim()}
+              onPress={() => void run(async () => setMsg(t.recoveryRestored(await client.restoreWithRecoveryKey(entered))))}
+            />
+            <Button title={t.recoveryReset} kind="ghost" onPress={() => setCreating(true)} />
+          </>
+        ) : null}
+        {msg ? <Text style={{ color: c.textMuted }}>{msg}</Text> : null}
+      </Card>
+    </>
+  );
+}
