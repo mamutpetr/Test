@@ -1,7 +1,7 @@
-node_modules/
-frames/
 *.wav
-preview/
+frames/
 frames_v/
-shorts_tmp/
 master_vertical.mp4
+node_modules/
+preview/
+shorts_tmp/
