@@ -16,3 +16,10 @@ python3 audio.py
 node render.js
 ffmpeg -framerate 30 -i frames/f%05d.png -i sound.wav -c:v libx264 -crf 16 -pix_fmt yuv420p -tune animation -c:a aac -b:a 192k -shortest chornobyl_v2.mp4
 ```
+
+## Вертикальні шорти (1080×1920)
+```
+VERT=1 FRAMES=frames_v node render.js
+ffmpeg -framerate 30 -i frames_v/f%05d.png -i sound.wav -c:v libx264 -crf 15 -pix_fmt yuv420p -tune animation -c:a aac -b:a 192k -shortest master_vertical.mp4
+node make_shorts.js      # -> shorts/*.mp4 (список і заголовки — у make_shorts.js)
+```

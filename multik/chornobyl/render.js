@@ -14,10 +14,11 @@ const server = http.createServer((req, res) => {
 
 (async () => {
   await new Promise(r => server.listen(0, r));
-  const url = `http://127.0.0.1:${server.address().port}/index.html?render=1`;
+  const VERT = !!process.env.VERT;
+  const url = `http://127.0.0.1:${server.address().port}/index.html?render=1${VERT ? '&vert=1' : ''}`;
   const browser = await chromium.launch();
   const open = async () => {
-    const p = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+    const p = await browser.newPage({ viewport: VERT ? { width: 1080, height: 1920 } : { width: 1920, height: 1080 } });
     p.on('pageerror', e => console.error('PAGE ERROR', e.message));
     await p.goto(url); await p.waitForFunction(() => window.ready === true);
     return p;
@@ -29,9 +30,9 @@ const server = http.createServer((req, res) => {
   if (times.length) {
     fs.mkdirSync(path.join(ROOT, 'preview'), { recursive: true });
     const p = await open();
-    for (const t of times) save(path.join(ROOT, 'preview', `t${t}.png`), await grab(p, t));
+    for (const t of times) save(path.join(ROOT, 'preview', `${VERT ? 'v' : 't'}${t}.png`), await grab(p, t));
   } else {
-    const dir = path.join(ROOT, 'frames'); fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir);
+    const dir = path.join(ROOT, process.env.FRAMES || 'frames'); fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir);
     const p0 = await open(); const DUR = await p0.evaluate(() => window.DUR); await p0.close();
     const N = Math.round(DUR * FPS); let done = 0;
     await Promise.all(Array.from({ length: WORKERS }, async (_, k) => {
