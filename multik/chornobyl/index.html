@@ -11,20 +11,24 @@
 html,body{margin:0;background:#111;height:100%}
 canvas{display:block;max-width:100vw;max-height:100vh;margin:auto;background:#fff}
 </style>
+<script src="timeline.js"></script>
+<script src="talk.js"></script>
 </head>
 <body>
 <canvas id="c" width="1920" height="1080"></canvas>
 <script>
-/* =========================================================
-   "Чому вибухнув Чорнобиль?" — мультик, намальований кодом.
-   Стиль: тонка чорна лінія від руки на білому, штрихи-текстура,
-   мінімалістичні чоловічки, один акцентний колір (червоний).
-   draw(t) детермінована: той самий t -> той самий кадр.
-   ========================================================= */
+/* =====================================================================
+   «Чому вибухнув Чорнобиль?» v2
+   Холодне відкриття без слів -> вибух -> час завмирає (як у «Матриці»)
+   -> вилазить дядько-оповідач і, бігаючи навколо застиглого вибуху,
+   розповідає -> «відмерзаємо» -> бабах.
+   Стиль: тонка чорна лінія від руки на білому + червоний акцент.
+   ===================================================================== */
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
-const W=1920,H=1080,DUR=38,TAU=Math.PI*2;
+const W=1920,H=1080,DUR=TL.duration,TAU=Math.PI*2;
 const INK='#1c1c1c',RED='#e0362c',GREY='#9b9b9b',PAPER='#ffffff';
 let LW=3.2,AMP=1.25,BOIL=0;
+const TALK=window.TALK||{};
 
 /* ---------- math ---------- */
 const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
@@ -73,52 +77,58 @@ function scallop(x,y,rx,ry,bumps,depth=.18,seed=0){const n=bumps*7,p=[];
 function star(x,y,r1,r2,n,seed=0){const p=[];for(let i=0;i<n*2;i++){const a=i/(n*2)*TAU+seed;const r=(i%2?r2:r1)*(1+.18*h(i,seed));p.push([x+Math.cos(a)*r,y+Math.sin(a)*r])}return p}
 function dot(x,y,r,c=INK){ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.fillStyle=c;ctx.fill()}
 function arrowHead(x,y,ang,s=18,o={}){line(x,y,x-Math.cos(ang-.5)*s,y-Math.sin(ang-.5)*s,o);line(x,y,x-Math.cos(ang+.5)*s,y-Math.sin(ang+.5)*s,o)}
-/* штрихи-рисочки як у референсі */
 function marks(seed,x,y,w,hh,n,lw=2.1){const R=rng(seed);
   for(let i=0;i<n;i++){const px=x+R()*w,py=y+R()*hh,L=5+R()*11,vert=R()<.35,a=vert?Math.PI/2+(R()-.5)*.5:(R()-.5)*.35;
     line(px,py,px+Math.cos(a)*L,py+Math.sin(a)*L,{lw,amp:.6,key:i})}}
 function hatch(pts,gap=14,ang=-.8,lw=2){ctx.save();smooth(pts,true);ctx.clip();
   const c=Math.cos(ang),s=Math.sin(ang);for(let d=-1400;d<1400;d+=gap){const x=c*d,y=s*d;const cx=pts[0][0],cy=pts[0][1];
     line(cx+x-s*1400,cy+y+c*1400,cx+x+s*1400,cy+y-c*1400,{lw,amp:.5,key:d})}ctx.restore()}
-
-/* ---------- text ---------- */
 function T(str,x,y,size,o={}){ctx.save();ctx.globalAlpha*=o.a===undefined?1:o.a;ctx.translate(x,y);if(o.rot)ctx.rotate(o.rot);if(o.sc)ctx.scale(o.sc,o.sc);
   ctx.font=`${o.w||700} ${size}px Hand`;ctx.fillStyle=o.c||INK;ctx.textAlign=o.align||'center';ctx.textBaseline='middle';ctx.fillText(str,0,0);ctx.restore()}
-
-/* ---------- camera ---------- */
 function cam(s,cx,cy,fn,dx=0,dy=0){ctx.save();ctx.translate(W/2+dx,H/2+dy);ctx.scale(s,s);ctx.translate(-cx,-cy);fn();ctx.restore()}
+function withAlpha(a,fn){ctx.save();ctx.globalAlpha*=a;fn();ctx.restore()}
 
-/* ---------- character ---------- */
+/* ---------- characters ---------- */
 function man(x,y,s,o={}){
   const face=o.face||'calm',look=o.look||0,k=o.key||0,aL=o.aL===undefined?.15:o.aL,aR=o.aR===undefined?.15:o.aR;
   const lw=LW/s,amp=AMP/s,st={lw,amp};
-  ctx.save();ctx.translate(x,y);ctx.scale(s*(o.flip||1),s);
-  const sw=o.walk?Math.sin(o.walk)*9:0;
-  shape(capsule(-12,-50,-12+sw,-9,11),{...st,key:k+1});
-  shape(capsule(12,-50,12-sw,-9,11),{...st,key:k+2});
-  shape([[-27,-102],[27,-102],[29,-44],[-29,-44]],{...st,key:k+3});
+  ctx.save();ctx.translate(x,y);if(o.rot)ctx.rotate(o.rot);ctx.scale(s*(o.flip||1),s);
+  const sw=o.walk!==undefined?Math.sin(o.walk)*(o.stride||9):0;
+  const belly=o.belly?6:0;
+  shape(capsule(-12,-50,-12+sw,-9-(sw>0?Math.abs(sw)*.4:0),11),{...st,key:k+1});
+  shape(capsule(12,-50,12-sw,-9-(sw<0?Math.abs(sw)*.4:0),11),{...st,key:k+2});
+  shape([[-27,-102],[27,-102],[29+belly,-70],[29,-44],[-29,-44],[-29-belly,-70]],{...st,key:k+3});
+  if(o.tie)shape([[0,-101],[5,-94],[2,-66],[0,-62],[-2,-66],[-5,-94]],{...st,key:k+10,fill:RED,lw:lw*.8});
   const arm=(side,a,kk)=>{const sx=side*23,sy=-93,L=48;shape(capsule(sx,sy,sx+side*Math.sin(a)*L,sy+Math.cos(a)*L,9.5),{...st,key:k+kk})};
   arm(-1,aL,4);arm(1,aR,5);
-  if(o.item==='clip'){shape(rectP(-20,-88,40,48),{...st,key:k+9});line(-10,-76,10,-76,{lw:lw*.7,amp});line(-10,-64,10,-64,{lw:lw*.7,amp});line(-10,-52,4,-52,{lw:lw*.7,amp})}
   shape(circP(0,-130,24,16),{...st,key:k+6});
   if(o.cap){shape([[-25,-138],[-21,-158],[0,-164],[21,-158],[25,-138]],{...st,key:k+7});line(-27,-138,27,-138,{...st,key:k+8})}
+  if(o.hair){line(-4,-153,-9,-165,{lw:lw*.8,amp});line(1,-154,2,-167,{lw:lw*.8,amp});line(6,-153,11,-163,{lw:lw*.8,amp})}
+  if(o.soot){for(let i=0;i<7;i++)dot(h(i,1)*16,-130+h(i,2)*14,1.6+Math.abs(h(i,3))*1.4)}
   const ex=look*4;
   if(o.blink){line(-11+ex,-129,-5+ex,-129,{lw:lw*.8,amp});line(5+ex,-129,11+ex,-129,{lw:lw*.8,amp})}
-  else{dot(-8+ex,-129,2.7);dot(8+ex,-129,2.7)}
-  if(face==='calm')line(-4+ex,-117,4+ex,-117,{lw:lw*.8,amp:amp*.5});
-  if(face==='worry'){shape(arcP(ex,-110,6,-2.6,-.55,6),{closed:false,lw:lw*.8,amp:amp*.5});line(-13+ex,-139,-5+ex,-136,{lw:lw*.7,amp});line(13+ex,-139,5+ex,-136,{lw:lw*.7,amp})}
-  if(face==='o')shape(circP(ex,-115,4.2,8),{lw:lw*.8,amp:amp*.4});
-  if(face==='smile')shape(arcP(ex,-122,6,.5,2.6,6),{closed:false,lw:lw*.8,amp:amp*.5});
+  else{dot(-9+ex,-130,2.7);dot(9+ex,-130,2.7)}
+  if(o.glasses){shape(circP(-9+ex*.5,-130,8.5,10),{lw:lw*.75,amp:amp*.4,fill:null,key:k+11});shape(circP(9+ex*.5,-130,8.5,10),{lw:lw*.75,amp:amp*.4,fill:null,key:k+12});line(-.5+ex*.5,-131,.5+ex*.5,-131,{lw:lw*.7,amp:0})}
+  const my=o.mustache?-111:-117;
+  if(o.mouth!==undefined){const m=o.mouth;if(m>.12){ctx.save();ctx.beginPath();ctx.ellipse(ex,my,6+m*2,1.5+m*6,0,0,TAU);ctx.fillStyle=INK;ctx.fill();ctx.restore()}else line(-4+ex,my,4+ex,my,{lw:lw*.8,amp:amp*.5})}
+  else{
+    if(face==='calm')line(-4+ex,my,4+ex,my,{lw:lw*.8,amp:amp*.5});
+    if(face==='worry'){shape(arcP(ex,my+7,6,-2.6,-.55,6),{closed:false,lw:lw*.8,amp:amp*.5});line(-13+ex,-140,-5+ex,-137,{lw:lw*.7,amp});line(13+ex,-140,5+ex,-137,{lw:lw*.7,amp})}
+    if(face==='o')shape(circP(ex,my+2,4.2,8),{lw:lw*.8,amp:amp*.4});
+    if(face==='smile')shape(arcP(ex,my-5,6,.5,2.6,6),{closed:false,lw:lw*.8,amp:amp*.5});
+  }
+  if(o.mustache)shape([[-14+ex,-118],[-5+ex,-123],[0+ex,-120],[5+ex,-123],[14+ex,-118],[8+ex,-115],[0+ex,-117],[-8+ex,-115]],{lw:lw*.6,amp:amp*.3,fill:INK,key:k+13});
   if(o.sweat)for(let i=0;i<2;i++){const yy=-150+((o.sweat*60+i*30)%40);shape([[30+i*8,yy-8],[34+i*8,yy+2],[30+i*8,yy+5],[26+i*8,yy+2]],{lw:lw*.7,amp:amp*.3,key:i})}
   ctx.restore();
 }
+/* дядько-оповідач: вуса, окуляри, три волосини, червона краватка, пузце */
+const uncle=(x,y,s,o={})=>man(x,y,s,Object.assign({mustache:true,glasses:true,hair:true,tie:true,belly:true,key:40},o));
 
-/* ---------- landscape pieces ---------- */
+/* ---------- world pieces ---------- */
 function tree(x,y,s,k){line(x,y,x,y-60*s,{key:k});shape(scallop(x,y-85*s,34*s,30*s,7,.2,k),{key:k});marks(k,x-20*s,y-100*s,40*s,30*s,3,1.8)}
 function pine(x,y,s,k){line(x,y,x,y-20*s,{key:k});shape([[x,y-110*s],[x+16*s,y-75*s],[x+8*s,y-75*s],[x+26*s,y-45*s],[x+14*s,y-45*s],[x+34*s,y-18*s],[x-34*s,y-18*s],[x-14*s,y-45*s],[x-26*s,y-45*s],[x-8*s,y-75*s],[x-16*s,y-75*s]],{key:k,amp:.9})}
 function forest(x,y,w,seed){const R=rng(seed);const n=Math.round(w/50);
   for(let i=0;i<n;i++){const xx=x+i*w/n+R()*20,s=.7+R()*.5;R()<.55?pine(xx,y-4,s,seed+i):tree(xx,y-4,s*.9,seed+i)}}
-function bushes(x,y,w,seed){const R=rng(seed);const n=Math.round(w/60);for(let i=0;i<n;i++){const xx=x+i*w/n,r=28+R()*22;shape(scallop(xx,y-r*.55,r,r*.6,6,.22,seed+i),{key:seed+i,amp:1})}}
 function stack(x,base){
   const top=base-510,lt=base-400;
   for(const sd of[-1,1])line(x+sd*78,base,x+sd*34,lt,{lw:2.4,key:sd});
@@ -127,10 +137,8 @@ function stack(x,base){
   const tube=[[x-22,base],[x-15,top],[x+15,top],[x+22,base]];shape(tube,{key:77});
   for(const b of[0,62]){const y0=top+b,y1=top+b+30,w0=lerp(15,22,(y0-top)/(base-top)),w1=lerp(15,22,(y1-top)/(base-top));
     const band=[[x-w0,y0],[x+w0,y0],[x+w1,y1],[x-w1,y1]];hatch(band,7,-.9,1.6);shape(band,{fill:null,lw:2,key:b})}
-  return top;
 }
-function plant(dmg,t){
-  /* локальні координати: земля y=0, центр x=0 */
+function plant(dmg){
   stack(-250,-150);
   shape(rectP(-580,-150,820,150),{key:41});
   for(let i=0;i<15;i++)shape(rectP(-555+i*52,-112,24,38),{key:42+i,lw:2});
@@ -140,246 +148,258 @@ function plant(dmg,t){
   for(const xx of[-30,30,90,160])line(xx,dmg?-170:-310,xx,-12,{lw:1.8,key:xx});
   marks(5,-70,-300,280,280,22);
   shape(rectP(220,-110,200,110),{key:70});line(250,-70,390,-70,{lw:1.8});
-  /* опора ЛЕП */
   const px=560;line(px-40,0,px-8,-260,{lw:2.2});line(px+40,0,px+8,-260,{lw:2.2});line(px-60,-200,px+60,-200,{lw:2.2});line(px-45,-240,px+45,-240,{lw:2.2});
   for(let i=0;i<4;i++){const y0=-i*55,y1=-(i+1)*55,w0=lerp(40,8,i*55/260),w1=lerp(40,8,(i+1)*55/260);line(px-w0,y0,px+w1,y1,{lw:1.5,key:i});line(px+w0,y0,px-w1,y1,{lw:1.5,key:i+5})}
   shape(arcP(px+260,-470,330,1.7,2.55,16),{closed:false,lw:1.6,key:3});
 }
-function landscape(seed){
-  shape([[-200,690],[150,630],[380,660],[640,590],[900,640],[1180,575],[1480,630],[1760,585],[2120,640]],{closed:false,lw:2.2,key:11});
-  marks(seed,0,600,1920,90,25,1.7);
-  line(-200,820,2120,820,{key:12});
-  marks(seed+1,0,835,1920,200,60);
-}
-
-/* ---------- scenes ---------- */
 const STARS=(()=>{const R=rng(9);return Array.from({length:22},()=>({x:R()*1920,y:40+R()*420,s:4+R()*5,p:R()*6}))})();
-function sky(lt){for(const s of STARS){const k=.6+.4*Math.sin(lt*2+s.p);line(s.x-s.s*k,s.y,s.x+s.s*k,s.y,{lw:2,amp:.3});line(s.x,s.y-s.s*k,s.x,s.y+s.s*k,{lw:2,amp:.3})}
-  shape(circP(1640,190,46),{key:31});shape(circP(1625,180,9),{lw:2,key:32});shape(circP(1655,205,6),{lw:2,key:33});}
+function sky(tw){for(const s of STARS){const k=.6+.4*Math.sin(tw*2+s.p);line(s.x-s.s*k,s.y,s.x+s.s*k,s.y,{lw:2,amp:.3});line(s.x,s.y-s.s*k,s.x,s.y+s.s*k,{lw:2,amp:.3})}
+  shape(circP(1640,190,46),{key:31});shape(circP(1625,180,9),{lw:2,key:32});shape(circP(1655,205,6),{lw:2,key:33})}
+function hills(){shape([[-300,690],[150,630],[380,660],[640,590],[900,640],[1180,575],[1480,630],[1760,585],[2220,640]],{closed:false,lw:2.2,key:11});marks(3,0,600,1920,90,25,1.7)}
+function ground(){line(-300,820,2220,820,{key:12});marks(4,-200,835,2300,260,80)}
 
-function s1(lt,d){
-  const z=1+.12*ease(lt/d);
-  cam(z,1010,560,()=>{
-    sky(lt);landscape(3);
-    forest(-60,822,560,21);forest(1450,822,560,22);
-    ctx.save();ctx.translate(1000,820);plant(false,lt);ctx.restore();
-    if(Math.sin(lt*5)>0)dot(750,820-150-510-8,5,RED);
-    bushes(560,850,300,40);
-    man(300,880,1.05,{look:1,face:'calm',key:5});
+/* =================== ХОЛОДНЕ ВІДКРИТТЯ (без слів) =================== */
+function a1(lt,d){ // загальний план, ніч
+  cam(1+.06*ease(lt/d),1010,560,()=>{
+    sky(lt);hills();ground();forest(-60,822,560,21);forest(1450,822,560,22);
+    ctx.save();ctx.translate(1000,820);plant(false);ctx.restore();
+    if(Math.sin(lt*5)>0)dot(750,152,5,RED);
   });
-  const p=easeOut(prog(lt,.3,1.1));
-  T('26 квітня 1986',80,95,78,{align:'left',a:p});
-  const sec=56+Math.min(3,Math.floor(lt));
-  T(`01:22:${sec}`,80,170,56,{align:'left',a:p,w:500,c:GREY});
+  T('26.04.1986',70,70,46,{align:'left',w:500,c:GREY,a:prog(lt,.4,1)});
 }
-
-function turbine(x,y,r,a){shape(circP(x,y,r),{key:91});for(let i=0;i<5;i++){const b=a+i*TAU/5;shape(ellP(x+Math.cos(b)*r*.45,y+Math.sin(b)*r*.45,r*.4,r*.14,b,12),{key:92+i,lw:2.4})}shape(circP(x,y,r*.15,10),{key:99})}
-function pump(x,y,r,a,lt){for(let k=0;k<3;k++){const yy=y+r+10+((lt*90+k*35)%100);shape([[x-2+k*10-10,yy-9],[x+3+k*10-10,yy+3],[x-2+k*10-10,yy+7],[x-7+k*10-10,yy+3]],{lw:2,amp:.4,key:k})}
-  shape(circP(x,y,r),{key:81});for(let i=0;i<4;i++){const b=a+i*TAU/4;line(x,y,x+Math.cos(b)*r*.75,y+Math.sin(b)*r*.75,{lw:2.4,key:82+i})}}
-function bolt(x,y,s){shape([[-18,-62],[30,-62],[6,-12],[34,-12],[-26,66],[-6,8],[-34,8]].map(p=>[x+p[0]*s,y+p[1]*s]),{key:71})}
-
-function s2(lt,d){
+function wallClock(x,y,r,hh,mm,ss){shape(circP(x,y,r),{key:61});for(let i=0;i<12;i++){const b=i/12*TAU;line(x+Math.cos(b)*(r-22),y+Math.sin(b)*(r-22),x+Math.cos(b)*(r-10),y+Math.sin(b)*(r-10),{lw:2.4,key:i})}
+  const ha=(hh+mm/60)/12*TAU-Math.PI/2,ma=mm/60*TAU-Math.PI/2,sa=ss/60*TAU-Math.PI/2;
+  line(x,y,x+Math.cos(ha)*r*.48,y+Math.sin(ha)*r*.48,{lw:5,key:62});line(x,y,x+Math.cos(ma)*r*.72,y+Math.sin(ma)*r*.72,{lw:3.4,key:63});
+  line(x,y,x+Math.cos(sa)*r*.8,y+Math.sin(sa)*r*.8,{lw:1.6,stroke:RED,key:64});dot(x,y,5)}
+function a2(lt,d){ // пультова, 01:23, оператор позіхає
   cam(1+.03*lt/d,960,560,()=>{
     line(-100,930,2020,930,{key:13});marks(8,0,940,1920,120,30);
-    shape(rectP(140,170,1640,440),{key:20});
+    shape(rectP(110,190,1300,420),{key:20});
     const R=rng(77);
-    for(let r=0;r<4;r++)for(let c=0;c<24;c++){const x=190+c*65,y=205+r*58,ph=R()*6,sp=1+R()*3;
+    for(let r=0;r<4;r++)for(let c=0;c<18;c++){const x=160+c*67,y=225+r*58,ph=R()*6,sp=1+R()*3;
       shape(rectP(x,y,40,30),{lw:2,key:r*30+c,fill:Math.sin(lt*sp+ph)>.55?INK:PAPER,amp:.8})}
-    for(let i=0;i<9;i++){const x=240+i*180,y=500;shape(circP(x,y,36,14),{key:200+i,lw:2.4});const a=-2.2+.5*Math.sin(lt*(1+i*.3)+i);line(x,y,x+Math.cos(a)*28,y+Math.sin(a)*28,{lw:2.4,key:i})}
-    shape([[110,610],[1810,610],[1860,700],[60,700]],{key:21});marks(9,80,640,1760,50,25);
-    man(700,955,2.1,{cap:true,look:Math.sin(lt*1.3),key:1,blink:(lt%2.7)<.12});
-    man(1120,955,2.1,{cap:true,item:'clip',aL:.6,aR:.6,look:-.5,key:2});
-    const bp=back(prog(lt,.7,1.3));
-    if(bp>0){
-      dot(1200,640,7*bp,PAPER);shape(circP(1200,640,7*bp,8),{key:301,lw:2.4});shape(circP(1235,595,12*bp,10),{key:302,lw:2.4});
-      ctx.save();ctx.translate(1460,330);ctx.scale(bp,bp);ctx.translate(-1460,-330);
-      shape(scallop(1460,330,360,175,14,.12,2),{key:303});
-      const sp=7*lt-.55*lt*lt;
-      turbine(1260,320,70,sp);bolt(1460,320,.9+.08*Math.sin(lt*8));pump(1650,300,52,sp*.9,lt);
-      const dash=(x1,x2)=>{for(let x=x1;x<x2;x+=26){const o=(lt*50)%26;line(x+o,320,x+o+12,320,{lw:2.4,key:x})}arrowHead(x2+10,320,0,14,{lw:2.4})};
-      dash(1345,1405);dash(1510,1575);
-      T('турбіна',1260,425,36,{w:500});T('струм',1460,425,36,{w:500});T('насоси',1650,425,36,{w:500});
-      ctx.restore();
-    }
+    for(let i=0;i<7;i++){const x=210+i*170,y=520;shape(circP(x,y,36,14),{key:200+i,lw:2.4});const a=-2.2+.4*Math.sin(lt*(1+i*.3)+i);line(x,y,x+Math.cos(a)*28,y+Math.sin(a)*28,{lw:2.4,key:i})}
+    wallClock(1650,330,135,1,23,Math.floor(lt)+11);
+    T('01:23',1650,520,64);
+    shape([[80,610],[1440,610],[1480,700],[40,700]],{key:21});marks(9,60,640,1380,50,20);
+    const yawn=prog(lt,1.1,1.5)*(1-prog(lt,2.4,2.8));
+    man(760,955,2.2,{cap:true,look:yawn>0?0:Math.sin(lt*1.3)*.6,key:1,face:yawn>.5?'o':'calm',blink:yawn>.5,aL:lerp(.15,2.8,yawn),aR:lerp(.15,2.8,yawn)});
   });
 }
-
-function s3(lt,d){
-  cam(1+.04*ease(lt/d),900,520,()=>{
+function gauge(cx,cy,r,v,o={}){
+  shape([...arcP(cx,cy,r,Math.PI,TAU,40),[cx+r,cy],[cx-r,cy]],{key:50,lw:o.lw});
+  const dz=[...arcP(cx,cy,r-6,Math.PI,Math.PI+.15*Math.PI,8),...arcP(cx,cy,r*.83,Math.PI+.15*Math.PI,Math.PI,8)];hatch(dz,Math.max(6,r/34),-.9,o.lw?o.lw*.6:1.8);
+  for(let i=0;i<=10;i++){const a=Math.PI+i/10*Math.PI;line(cx+Math.cos(a)*r*.96,cy+Math.sin(a)*r*.96,cx+Math.cos(a)*r*(i%5?.87:.8),cy+Math.sin(a)*r*(i%5?.87:.8),{lw:o.lw||2.4,key:i})}
+  const a=Math.PI+v*Math.PI,low=v<.1;
+  line(cx,cy,cx+Math.cos(a)*r*.75,cy+Math.sin(a)*r*.75,{lw:(o.lw||3)*1.6,key:1,stroke:low?RED:INK});
+  shape(circP(cx,cy,r*.075,10),{key:51,lw:o.lw});
+  return low;
+}
+function a3(lt,d){ // стрілка потужності падає
+  cam(1+.05*ease(lt/d),860,560,()=>{
     line(-100,930,2020,930,{key:13});marks(10,0,940,1920,120,30);
-    const cx=700,cy=620,r=320;
-    shape([...arcP(cx,cy,r,Math.PI,TAU,40),[cx+r,cy],[cx-r,cy]],{key:50});
-    const dz=[...arcP(cx,cy,r-6,Math.PI,Math.PI+.15*Math.PI,8),...arcP(cx,cy,r-55,Math.PI+.15*Math.PI,Math.PI,8)];hatch(dz,9,-.9,1.8);
-    for(let i=0;i<=10;i++){const a=Math.PI+i/10*Math.PI;line(cx+Math.cos(a)*(r-10),cy+Math.sin(a)*(r-10),cx+Math.cos(a)*(r-(i%5?40:65)),cy+Math.sin(a)*(r-(i%5?40:65)),{lw:2.4,key:i})}
-    T('0',cx-r+60,cy-30,40,{w:500});T('3200',cx+r-80,cy-30,40,{w:500});
-    let v=lerp(.5,.01,ease(prog(lt,.9,3.2)));v=Math.max(.004,v+(lt>3.2?.006*Math.sin(lt*11):0));
-    const a=Math.PI+v*Math.PI,low=v<.1;
-    line(cx,cy,cx+Math.cos(a)*(r-80),cy+Math.sin(a)*(r-80),{lw:5,key:1,stroke:low?RED:INK});
-    shape(circP(cx,cy,24,10),{key:51});
-    T(`${Math.round(v*3200)} МВт`,cx,cy+90,86,{c:low?RED:INK});
-    T('потужність реактора',cx,cy+160,40,{w:500,c:GREY});
-    const cp=back(prog(lt,0,.5)),ccx=1420,ccy=280;
-    if(cp>0){ctx.save();ctx.translate(ccx,ccy);ctx.scale(cp,cp);
-      shape(circP(0,0,115),{key:61});for(let i=0;i<12;i++){const b=i/12*TAU;line(Math.cos(b)*95,Math.sin(b)*95,Math.cos(b)*105,Math.sin(b)*105,{lw:2.4,key:i})}
-      const spin=lt<2?lt*lt*7:28-(Math.max(0,4-lt))*0;const sp=Math.min(spin,28);
-      line(0,0,Math.cos(sp-1.57)*80,Math.sin(sp-1.57)*80,{lw:3.4,key:62});line(0,0,Math.cos(sp/12-1.57)*55,Math.sin(sp/12-1.57)*55,{lw:4.5,key:63});
-      ctx.restore();T('+10 годин',ccx,ccy+170,70,{a:prog(lt,.4,.8)})}
-    man(1500,955,2.0,{face:low?'worry':'calm',look:-1,aR:low?2.75+.18*Math.sin(lt*14):.15,key:3});
+    let v=lerp(.5,.012,ease(prog(lt,.4,2.2)));v=Math.max(.004,v+(lt>2.2?.005*Math.sin(lt*11):0));
+    const low=gauge(800,640,360,v);
+    T(`${Math.round(v*3200)} МВт`,800,740,90,{c:low?RED:INK});
+    if(low&&Math.sin(lt*14)>0)T('!',800,400,110,{c:RED});
+    man(1560,955,2.1,{cap:true,face:low?'worry':'calm',look:-1,key:3,aR:low?2.75+.18*Math.sin(lt*14):.15});
   });
 }
-
-function s4(lt,d){
-  cam(1.0,960,540,()=>{
-    line(-100,930,2020,930,{key:13});marks(11,0,940,1920,120,30);
-    const order=[0,8,2,6,1,7,3,5],lifts=new Array(9).fill(0);let fo=0;
-    order.forEach((ri,k)=>{const s=.55+k*.4;lifts[ri]=ease(prog(lt,s,s+.42));fo+=lifts[ri]/8});
-    lifts[4]=.08*ease(prog(lt,3.6,4));
-    shape(rectP(560,380,800,480),{key:70});
-    ctx.save();ctx.globalAlpha=.55;for(let x=610;x<1360;x+=50)line(x,385,x,855,{lw:1.4,key:x});for(let y=430;y<860;y+=50)line(565,y,1355,y,{lw:1.4,key:y});ctx.restore();
-    const nh=Math.round(2+fo*14),R=rng(5);
-    for(let i=0;i<nh;i++){const x=600+R()*720,y=820-((lt*(40+R()*50)+R()*400)%420);const pts=[];for(let j=0;j<6;j++)pts.push([x+Math.sin(j*1.5+lt*4)*6,y-j*8]);shape(pts,{closed:false,lw:2,stroke:fo>.6?RED:INK,key:i})}
-    for(let i=0;i<9;i++){const x=600+i*90+20,y=395-lifts[i]*330;shape(rectP(x-13,y,26,455),{key:80+i,fill:INK,lw:2.4});shape(circP(x,y-14,12,10),{key:90+i,lw:2.6})}
-    shape(rectP(520,350,880,42),{key:71});marks(12,530,355,860,30,14,1.6);
-    const n=Math.round(lerp(211,8,fo));
-    T('стрижнів',280,420,56,{w:500});T(String(n),280,540,140,{c:n<30?RED:INK});T('у реакторі',280,650,48,{w:500,c:GREY});
-    let pull=0;order.forEach((ri,k)=>{const s=.55+k*.4;const q=prog(lt,s,s+.42);pull=Math.max(pull,Math.sin(q*Math.PI))});
-    shape(rectP(1530,760,150,170),{key:72});const la=-.4-pull*.8;line(1605,760,1605+Math.sin(la)*130,760-Math.cos(la)*130,{lw:5,key:73});shape(circP(1605+Math.sin(la)*130,760-Math.cos(la)*130,14,10),{key:74});
-    man(1760,955,2.0,{cap:true,aL:1.25+pull*.6,face:fo>.7?'worry':'calm',look:-1,key:4});
-    const sp=prog(lt,4.2,4.45);
-    if(sp>0){ctx.save();ctx.translate(960,610);ctx.rotate(-.13);const sc=lerp(2.4,1,easeOut(sp));ctx.scale(sc,sc);ctx.globalAlpha=sp;
-      shape(rectP(-330,-95,660,190),{fill:null,stroke:RED,lw:9,amp:2});T('ПОРУШЕННЯ!',0,6,130,{c:RED});ctx.restore()}
+function hand(x,y,s){ // велика рука з пальцем, що вказує вліво
+  ctx.save();ctx.translate(x,y);ctx.scale(s,s);
+  shape(rectP(150,-95,700,190),{key:900});line(150,-95,150,95,{lw:4});line(175,-95,175,95,{lw:2});
+  for(let i=0;i<3;i++)shape(capsule(-20+i*8,10+i*26,70,10+i*26,19),{key:910+i});
+  shape([[-10,-60],[60,-75],[150,-70],[160,60],[90,85],[0,70],[-25,10]],{key:901});
+  shape(capsule(-230,-30,10,-30,24),{key:902});
+  line(-200,-44,-170,-44,{lw:2});
+  shape(capsule(40,40,-50,75,20),{key:903});
+  ctx.restore();
+}
+function a4(lt,d){ // палець тисне АЗ-5
+  const press=prog(lt,1.7,1.78),bx=840,by=540,br=200;
+  cam(1+.04*lt/d,960,540,()=>{
+    const outer=rectP(480,180,720,720),inner=rectP(560,260,560,560);
+    shape(outer,{key:110});ctx.save();smooth(outer,true);ctx.clip();hatch(outer,46,-.8,12);ctx.restore();shape(inner,{key:111});shape(outer,{fill:null,key:110});
+    shape(circP(bx,by+18,br,26),{key:112,fill:'#8e1d17'});
+    shape(circP(bx,by+press*14,br,26),{key:113,fill:RED});
+    T('АЗ-5',bx,by+press*14,150,{c:PAPER});
+    for(let i=0;i<6;i++)marks(300+i,1250,200+i*120,500,60,2);
+    const tr=lt>1.2&&lt<1.65?Math.sin(lt*60)*3:0;
+    const hx=lerp(2500,1146,easeOut(prog(lt,.3,1.2)))-press*14+tr;
+    hand(hx,by+30,1);
+    if(lt>1.78){const q=prog(lt,1.78,2.3);withAlpha(1-q,()=>{for(let i=0;i<12;i++){const a=i/12*TAU;line(bx+Math.cos(a)*(250+q*80),by+Math.sin(a)*(250+q*80),bx+Math.cos(a)*(300+q*120),by+Math.sin(a)*(300+q*120),{lw:6,stroke:RED,key:i})}})}
   });
+  if(lt>1.85){ctx.save();ctx.globalAlpha=.1*(.5+.5*Math.sin(lt*16));ctx.fillStyle=RED;ctx.fillRect(0,0,W,H);ctx.restore()}
 }
 
-const BUB=(()=>{const R=rng(31);return Array.from({length:60},()=>({x:R(),s:R(),v:R(),o:R()}))})();
-function s5(lt,d){
-  cam(1+.03*lt/d,960,540,()=>{
-    line(-100,930,2020,930,{key:13});marks(14,0,940,1920,120,30);
-    const heat=ease(prog(lt,.2,4.6));
-    shape(rectP(330,170,220,700),{key:100});
-    const wl=[];for(let x=332;x<=548;x+=12)wl.push([x,250+Math.sin(x*.08+lt*5)*5*(1+heat*2)]);shape(wl,{closed:false,lw:2.4,key:101});
-    const n=Math.round(6+heat*50);
-    for(let i=0;i<n;i++){const b=BUB[i],x=350+b.x*180;if(Math.abs(x-440)<20)continue;const sp=(110+b.v*180)*(.6+heat);const y=860-((lt*sp+b.o*600)%600);const r=4+b.s*7*(.6+heat);if(y<260)continue;shape(circP(x,y,r,8),{lw:2,key:i,amp:.5})}
-    shape(rectP(430,190,20,660),{key:102,fill:heat>.6?RED:GREY,lw:2.4});
-    for(let i=0;i<Math.round(heat*6);i++){const x=360+i*32,y=150-((lt*60+i*25)%70);const pts=[];for(let j=0;j<5;j++)pts.push([x+Math.sin(j*1.6+lt*3+i)*7,y-j*9]);shape(pts,{closed:false,lw:2,key:i})}
-    T('канал з водою',440,905,40,{w:500,c:GREY});
-    man(720,955,2.0,{face:heat>.4?'worry':'calm',look:-1,sweat:heat>.5?lt:0,key:6});
-    const cx=1360,cy=480,r=255;
-    T('вада реактора РБМК',cx,95,64,{a:prog(lt,0,.4)});
-    const nodes=[[-Math.PI/2,'більше пари'],[Math.PI/6,'сильніша реакція'],[5*Math.PI/6,'більше тепла']];
-    nodes.forEach(([a,s],i)=>{const p=back(prog(lt,.3+i*.35,.8+i*.35));if(p<=0)return;T(s,cx+Math.cos(a)*r,cy+Math.sin(a)*r,50,{sc:p,c:i===1&&heat>.6?RED:INK})});
-    const ap=prog(lt,1.4,1.9);
-    if(ap>0)for(let i=0;i<3;i++){const a0=nodes[i][0]+.42,a1=nodes[i][0]+TAU/3-.42;const pts=arcP(cx,cy,r,a0,lerp(a0,a1,ap),14);shape(pts,{closed:false,key:i*9});
-      if(ap>=1){const e=[cx+Math.cos(a1)*r,cy+Math.sin(a1)*r];arrowHead(e[0],e[1],a1+Math.PI/2,18)}}
-    if(lt>1.9){const ph=(lt-1.9)*1.2+Math.pow(lt-1.9,2)*.55;const a=-Math.PI/2+ph*TAU;dot(cx+Math.cos(a)*r,cy+Math.sin(a)*r,11,RED)}
-    T('(позитивний паровий коефіцієнт)',cx,cy+r+120,38,{w:500,c:GREY,a:prog(lt,2.2,2.7)});
+/* =================== ЕКСТЕР'ЄР: вибух, стоп-час, оповідач =================== */
+const OX=1070,OY=490,BOOM=15.2,FREEZE=16.0,UNFREEZE=55.0,SLOW=.012;
+function simTime(t){ if(t<FREEZE)return t; if(t<UNFREEZE)return FREEZE+(t-FREEZE)*SLOW; return FREEZE+(UNFREEZE-FREEZE)*SLOW+(t-UNFREEZE); }
+const DEB=(()=>{const R=rng(55);return Array.from({length:46},()=>{const a=-Math.PI/2+(R()-.5)*2.2;const v=380+R()*700;return{vx:Math.cos(a)*v,vy:Math.sin(a)*v,L:8+R()*14}})})();
+function lidPos(st){const p=easeOut(prog(st,13.3,15.6));return{x:OX+70*p,y:OY-175*p-Math.max(0,st-15.6)*18,rot:(st-13.3)*4.2,on:st>=13.3}}
+function boomBack(e){ // те, що за будівлею
+  if(e<0)return;
+  const bp=prog(e,.02,1.5);if(bp<1)withAlpha((1-bp)*.9,()=>shape(star(OX,OY,60+bp*260,25+bp*120,11,.3),{fill:RED,key:1}));
+  for(let i=4;i>=0;i--){const t0=.08+i*.2;if(e<t0)continue;const q=e-t0;shape(scallop(OX+h(i,3)*40,OY-40-q*(150+i*30),70+q*70,50+q*48,9,.2,i),{key:200+i})}
+}
+function boomFront(e,st,frozen){
+  if(st>=13.3&&st<BOOM){ // пара з-під кришки (тиша)
+    const q=st-13.3;for(let i=0;i<5;i++){const x=OX-40+i*20,yy=OY-10-((q*160+i*17)%60);line(x,yy,x+h(i,q|0)*4,yy-18,{lw:2,amp:.6,key:i})}}
+  if(e>=0){
+    for(let i=0;i<3;i++){const fl=.8+.2*Math.sin(st*20+i*2);shape(scallop(OX-40+i*40,OY+20,28*fl,36*fl,5,.3,i),{fill:RED,key:300+i,lw:2.4})}
+    for(const p of DEB){const x=OX+p.vx*e,y=OY+p.vy*e+700*e*e;if(y>830)continue;const a=Math.atan2(p.vy+1400*e,p.vx);
+      if(frozen)withAlpha(.25,()=>line(x-Math.cos(a)*p.L*3,y-Math.sin(a)*p.L*3,x-Math.cos(a)*p.L*6,y-Math.sin(a)*p.L*6,{lw:2,amp:.3}));
+      line(x,y,x-Math.cos(a)*p.L,y-Math.sin(a)*p.L,{lw:2.4,amp:.4})}
+  }
+  const L=lidPos(st);
+  if(L.on){
+    if(frozen)for(let k=1;k<=3;k++)withAlpha(.35/k,()=>shape(ellP(L.x,L.y+k*34,90+k*26,18+k*6,.2,20),{fill:null,lw:2,key:500+k}));
+    shape(ellP(L.x,L.y,80,10+75*Math.abs(Math.cos(L.rot)),.2,18),{key:400,fill:'#e9e9e9'});
+  }
+}
+/* шлях бігу навколо реактора: 9 кіл з розгоном і гальмуванням */
+const RUN0=24.4,RUN1=49.6,PC={x:1000,y:878,rx:600,ry:112},TH0=.75*Math.PI,DTH=18*Math.PI-.25*Math.PI,RA=.45;
+function runTheta(t){const D=RUN1-RUN0,tau=clamp(t-RUN0,0,D),V=DTH/(D-RA);
+  if(tau<RA)return TH0+V*tau*tau/(2*RA); if(tau<D-RA)return TH0+V*(RA/2+tau-RA); return TH0+DTH-V*(D-tau)*(D-tau)/(2*RA)}
+function unclePos(t){const th=runTheta(t),s=lerp(.85,1.5,(Math.sin(th)+1)/2);
+  return{x:PC.x+PC.rx*Math.cos(th),y:PC.y+PC.ry*Math.sin(th),s,front:Math.sin(th)>-.05,dir:-Math.sin(th)>=0?1:-1,th}}
+function curLine(t){let c=null;for(const l of TL.lines)if(t>=l.t)c=l;return c}
+function mouthAt(t){for(const l of TL.lines){const k=TALK[l.id];if(!k)continue;for(const s of k.syl)if(t>=s[0]&&t<s[1])return Math.sin(prog(t,s[0],s[1])*Math.PI)}return 0}
+
+function drawUncle(t,P){ // малює дядька, повертає позицію голови (світові координати)
+  const st={mouth:mouthAt(t),look:0};
+  if(t<18.3)return null;
+  if(t<19.6){ // вилазить з люка
+    const q=back(prog(t,18.4,19.3));const y=P.y+lerp(190,0,q);
+    ctx.save();ctx.beginPath();ctx.rect(P.x-200,P.y-400,400,404);ctx.clip();
+    uncle(P.x,y,P.s,{aL:2.6,aR:2.6,face:'calm',look:.3});ctx.restore();return null}
+  if(t>=RUN0&&t<RUN1){ // біг навколо реактора
+    const u=unclePos(t);const sp=Math.min(1,(t-RUN0)/.5,(RUN1-t)/.5);const walk=t*34;
+    if(sp>.3){for(let i=0;i<3;i++){const yy=u.y-60*u.s-i*28*u.s;withAlpha(.6,()=>line(u.x-u.dir*(70+i*12)*u.s,yy,u.x-u.dir*(140+i*25)*u.s,yy,{lw:2.4,amp:.6,key:i}))}
+      for(let i=0;i<4;i++){const age=((t*8+i/4)%1);const px=u.x-u.dir*(30+age*90)*u.s;withAlpha(1-age,()=>shape(circP(px,u.y-4-age*20,(6+age*12)*u.s,8),{lw:2,key:i}))}}
+    uncle(u.x,u.y,u.s,{...st,flip:u.dir,walk,stride:16*sp,aL:.15+.9*Math.sin(walk)*sp,aR:.15-.9*Math.sin(walk)*sp,rot:.12*u.dir*sp,look:1});
+    return{x:u.x,y:u.y-155*u.s}
+  }
+  if(t<RUN0){ // стоїть біля люка, жестикулює
+    const g=Math.sin(t*6);
+    uncle(P.x,P.y,P.s,{...st,aR:t>21.6?1.9+.3*g:.15,aL:t<21.5&&t>19.7?2.7:.15,look:t<21.5?Math.sin(t*3):0});
+    return{x:P.x,y:P.y-155*P.s}
+  }
+  const E=unclePos(RUN1);
+  if(t<UNFREEZE){ // зупинився, задихався, клацає пальцями
+    const snap=prog(t,54.4,54.7);
+    uncle(E.x,E.y,E.s,{...st,sweat:t<52?t:0,aL:t<53?.4+.2*Math.sin(t*9):.15,aR:snap>0?lerp(.15,2.5,snap):(t<53?.4+.2*Math.sin(t*9+1):.15),look:0});
+    return{x:E.x,y:E.y-155*E.s}
+  }
+  const q=t-UNFREEZE; // здуло вибухом
+  if(q<2.2)uncle(E.x+900*q,E.y-650*q+380*q*q,E.s,{face:'o',rot:q*7,aL:2.8,aR:2.8,walk:q*40,stride:14});
+  return null;
+}
+function bubble(t,head){
+  const l=curLine(t);if(!l)return;const k=TALK[l.id];if(!k)return;
+  const next=TL.lines[TL.lines.indexOf(l)+1];const until=next?next.t:k.end+1.6;
+  if(t>until-.12||t>UNFREEZE+.05)return;
+  const a=prog(t,l.t,l.t+.15)*prog(until-t,0,.12);
+  const words=l.text.split(' ');ctx.font='700 50px Hand';
+  const sp=ctx.measureText(' ').width,lines=[[]];let wd=0;
+  words.forEach(w=>{const ww=ctx.measureText(w.replace(/\*/g,'')).width;if(wd+ww>760&&lines[lines.length-1].length){lines.push([]);wd=0}lines[lines.length-1].push([w,ww]);wd+=ww+sp});
+  let rv=l.text.length;for(let i=0;i<k.syl.length;i++){if(t<k.syl[i][0]){rv=k.syl[i][2];break}}
+  const bx=50,by=40,bw=840,bh=lines.length*60+56;
+  withAlpha(a,()=>{
+    if(head){const tip=[lerp(bx+bw*.36,head.x,.3),lerp(by+bh,head.y-40,.3)];
+      shape([[bx+bw*.3,by+bh-6],tip,[bx+bw*.42,by+bh-6]],{key:701,lw:3})}
+    shape(rectP(bx,by,bw,bh),{key:700,lw:3.4});
+    let ci=0;
+    lines.forEach((ln,li)=>{let x=bx+36;const y=by+52+li*60;ln.forEach(([w,ww])=>{const hl=w.startsWith('*');const clean=w.replace(/\*/g,'');
+      const vis=Math.max(0,Math.min(clean.length,rv-ci));if(vis>0)T(clean.slice(0,vis),x,y,50,{align:'left',c:hl?RED:INK});ci+=w.length+1;x+=ww+sp})});
   });
 }
-
-function s6(lt,d){
-  const press=prog(lt,1.0,1.08),alarm=lt>1.08?(.5+.5*Math.sin((lt-1.08)*14)):0;
-  cam(1,960,540,()=>{
-    line(-100,960,2020,960,{key:13});marks(15,0,970,1920,100,25);
-    const bx=960,by=600,br=110;
-    const outer=rectP(740,380,440,440),inner=rectP(800,440,320,320);
-    shape(outer,{key:110});ctx.save();smooth(outer,true);ctx.clip();hatch(outer,34,-.8,9);ctx.restore();shape(inner,{key:111});shape(outer,{fill:null,key:110});
-    shape(circP(bx,by+12,br,22),{key:112,fill:'#8e1d17'});
-    shape(circP(bx,by+press*9,br,22),{key:113,fill:RED});
-    T('АЗ-5',bx,by+press*9,84,{c:PAPER});
-    if(alarm>0){ctx.save();ctx.globalAlpha=alarm;for(let i=0;i<10;i++){const a=i/10*TAU+.3;line(bx+Math.cos(a)*300,by+Math.sin(a)*300,bx+Math.cos(a)*360,by+Math.sin(a)*360,{lw:5,stroke:RED,key:i})}
-      T('!',1300,330,120,{c:RED});T('!',640,360,100,{c:RED});ctx.restore()}
-    const mx=lerp(1950,1214,easeOut(prog(lt,.1,.8)));const walking=lt<.8;
-    const arm=lerp(.2,2.1,easeOut(prog(lt,.7,.98)));
-    man(mx,960,2.6,{cap:true,aL:arm,aR:.25,face:lt>1.1?'o':'calm',look:-1,walk:walking?lt*16:0,key:7});
-    const ip=prog(lt,1.3,1.6);
-    if(ip>0){ctx.save();ctx.globalAlpha=ip;
-      shape(rectP(90,260,480,640),{key:120});T('стрижень',330,305,46,{w:500});
-      shape(rectP(240,380,110,470),{key:121});for(let y=420;y<840;y+=50)line(255,y,335,y,{lw:1.4,stroke:'#6aa9d8',key:y});
-      const rb=lerp(440,760,ease(prog(lt,1.6,3.4)));
-      ctx.save();ctx.beginPath();ctx.rect(90,330,480,570);ctx.clip();
-      shape(rectP(275,rb-480,40,370),{key:122,fill:INK,lw:2.4});
-      const tip=rectP(275,rb-110,40,110);shape(tip,{key:123});hatch(tip,8,-.8,1.6);shape(tip,{fill:null,key:123});
-      ctx.restore();
-      line(380,rb-55,330,rb-55,{lw:2.4});arrowHead(326,rb-55,Math.PI,12,{lw:2.4});T('графіт',430,rb-55,38,{w:500});
-      const sp=easeIn(prog(lt,2.2,3.8));const top=lerp(840,350,sp);
-      line(500,850,500,top,{lw:6,stroke:sp>.4?RED:INK,key:5});arrowHead(500,top-4,-Math.PI/2,24,{lw:6,stroke:sp>.4?RED:INK});
-      T('реакція',500,875,34,{w:500,c:sp>.4?RED:INK});
-      ctx.restore()}
-  });
-  T('01:23:40',1840,80,64,{align:'right'});
-  if(alarm>0){ctx.save();ctx.globalAlpha=alarm*.09;ctx.fillStyle=RED;ctx.fillRect(0,0,W,H);ctx.restore()}
+/* іконки-пояснення в картці праворуч угорі */
+function turbine(x,y,r,a){shape(circP(x,y,r),{key:91});for(let i=0;i<5;i++){const b=a+i*TAU/5;shape(ellP(x+Math.cos(b)*r*.45,y+Math.sin(b)*r*.45,r*.4,r*.14,b,12),{key:92+i,lw:2.4})}shape(circP(x,y,r*.15,10),{key:99})}
+function pump(x,y,r,a){shape(circP(x,y,r),{key:81});for(let i=0;i<4;i++){const b=a+i*TAU/4;line(x,y,x+Math.cos(b)*r*.75,y+Math.sin(b)*r*.75,{lw:2.4,key:82+i})}}
+function boltS(x,y,s){shape([[-18,-62],[30,-62],[6,-12],[34,-12],[-26,66],[-6,8],[-34,8]].map(p=>[x+p[0]*s,y+p[1]*s]),{key:71,lw:2.4})}
+function icon(id,lt,cx,cy){
+  if(id==='test'){const a=lt*5;turbine(cx-140,cy,55,a);boltS(cx,cy,.6);pump(cx+140,cy,45,a*.8);
+    line(cx-75,cy,cx-35,cy,{lw:2.4});arrowHead(cx-32,cy,0,12,{lw:2.4});line(cx+35,cy,cx+80,cy,{lw:2.4});arrowHead(cx+83,cy,0,12,{lw:2.4});
+    T('турбіна',cx-140,cy+85,32,{w:500});T('насоси',cx+140,cy+85,32,{w:500})}
+  if(id==='gauge'){const v=lerp(.5,.012,ease(prog(lt,.6,2)));gauge(cx-40,cy+60,150,v,{lw:2.4});T(`${Math.round(v*3200)} МВт`,cx-40,cy+100,40,{c:v<.1?RED:INK});T('+10 год',cx+150,cy-60,44,{c:RED,a:prog(lt,.2,.5)})}
+  if(id==='rods'){shape(rectP(cx-150,cy-20,220,120),{key:601,lw:2.4});for(let i=0;i<5;i++){const lift=ease(prog(lt,.4+i*.25,.7+i*.25))*(i===2?.1:1);shape(rectP(cx-130+i*42,cy-10-lift*110,14,110),{key:610+i,fill:INK,lw:2})}
+    shape(rectP(cx-160,cy-28,240,16),{key:605,lw:2.4});
+    const n=Math.round(lerp(211,8,ease(prog(lt,.4,1.8))));T(String(n),cx+150,cy+10,90,{c:n<30?RED:INK});T('стрижнів',cx+150,cy+80,32,{w:500})}
+  if(id==='cycle'){const r=95;const ws=[[-Math.PI/2,'пара'],[Math.PI/6,'реакція'],[5*Math.PI/6,'тепло']];
+    ws.forEach(([a,s],i)=>T(s,cx+Math.cos(a)*r*1.15,cy+15+Math.sin(a)*r*1.15,38,{c:i===1?RED:INK}));
+    for(let i=0;i<3;i++){const a0=ws[i][0]+.55,a1=ws[i][0]+TAU/3-.55;shape(arcP(cx,cy+15,r,a0,a1,10),{closed:false,lw:2.4,key:i});arrowHead(cx+Math.cos(a1)*r,cy+15+Math.sin(a1)*r,a1+Math.PI/2,12,{lw:2.4})}
+    const ph=lt*.9+lt*lt*.25;dot(cx+Math.cos(-Math.PI/2+ph*TAU)*r,cy+15+Math.sin(-Math.PI/2+ph*TAU)*r,9,RED)}
+  if(id==='tip'){shape(rectP(cx-150,cy-60,90,190),{key:620,lw:2.4});const rb=lerp(cy-60,cy+90,ease(prog(lt,.4,2)));
+    ctx.save();ctx.beginPath();ctx.rect(cx-200,cy-130,300,262);ctx.clip();
+    shape(rectP(cx-122,rb-230,34,170),{key:621,fill:INK,lw:2});const tp=rectP(cx-122,rb-60,34,60);shape(tp,{key:622,lw:2});hatch(tp,6,-.8,1.4);ctx.restore();
+    T('графіт',cx-20,rb-30,32,{align:'left',w:500});
+    const sp=easeIn(prog(lt,1.2,2.6));const top=lerp(cy+120,cy-120,sp);line(cx+150,cy+130,cx+150,top,{lw:6,stroke:RED});arrowHead(cx+150,top-4,-Math.PI/2,20,{lw:6,stroke:RED})}
+  if(id==='sum'){ctx.save();ctx.translate(cx-150,cy+20);ctx.scale(.55,.55);shape(rectP(-90,-95,180,190),{key:630});for(let i=0;i<4;i++)shape(rectP(-62+i*38,-130+(i%2)*40,14,150),{key:631+i,fill:INK,lw:2});ctx.restore();
+    T('+',cx-60,cy+15,70);man(cx+20,cy+85,.8,{cap:true,face:'worry',key:9});T('=',cx+95,cy+15,70);
+    shape(star(cx+175,cy+15,62,32,11,.2),{fill:RED,key:9,lw:2.4})}
 }
-
-const DEB=(()=>{const R=rng(55);return Array.from({length:46},()=>{const a=-Math.PI/2+(R()-.5)*2.2;const v=380+R()*700;return{vx:Math.cos(a)*v,vy:Math.sin(a)*v,r:R()*6,L:8+R()*14}})})();
-function s7(lt,d){
-  if(lt<.08){ctx.fillStyle=INK;ctx.fillRect(0,0,W,H);return}
-  if(lt<.16){ctx.fillStyle=RED;ctx.fillRect(0,0,W,H);return}
-  const sh=28*Math.pow(1-prog(lt,0,2),2);const dx=h(Math.floor(lt*30),1)*sh,dy=h(Math.floor(lt*30),2)*sh;
-  const ox=1070,oy=490;
-  cam(1.12,1010,560,()=>{
-    sky(lt);landscape(3);forest(-60,822,560,21);forest(1450,822,560,22);
-    const bp=prog(lt,.1,1.2);
-    if(bp<1){ctx.save();ctx.globalAlpha=1-bp;shape(star(ox,oy,60+bp*420,25+bp*200,11,.3),{fill:RED,key:1});ctx.restore()}
-    for(let i=4;i>=0;i--){const t0=.15+i*.28;if(lt<t0)continue;const q=lt-t0;shape(scallop(ox+h(i,3)*40,oy-40-q*(110+i*25),70+q*55,50+q*38,9,.2,i),{key:200+i})}
-    ctx.save();ctx.translate(1000,820);plant(true,lt);ctx.restore();
-    for(let i=0;i<3;i++){const fl=.8+.2*Math.sin(lt*20+i*2);shape(scallop(ox-40+i*40,oy+20,28*fl,36*fl,5,.3,i),{fill:RED,key:300+i,lw:2.4})}
-    for(const p of DEB){const x=ox+p.vx*lt,y=oy+p.vy*lt+700*lt*lt;if(y>830)continue;const a=Math.atan2(p.vy+1400*lt,p.vx);line(x,y,x-Math.cos(a)*p.L,y-Math.sin(a)*p.L,{lw:2.4,amp:.4})}
-    const lp=easeOut(prog(lt,.1,1.6)),rot=lt*4.2;const lx=ox+70*lp,ly=oy-300*lp;
-    shape(ellP(lx,ly,80,10+75*Math.abs(Math.cos(rot)),.2,18),{key:400,fill:'#e9e9e9'});
-    if(lt>1.2)T('кришка: понад 1000 тонн',lx+110,ly-10,40,{align:'left',w:500,a:prog(lt,1.2,1.5)});
-    man(300,880,1.05,{face:'o',aL:lt>.5?2.7:.15,aR:lt>.5?2.7:.15,key:5});
+function card(t){
+  const l=curLine(t);if(!l||!l.icon||t>UNFREEZE)return;const next=TL.lines[TL.lines.indexOf(l)+1];const until=next?next.t:l.t+4;
+  const lt=t-l.t,p=back(prog(lt,0,.35))*prog(until-t,0,.12);if(p<=0)return;
+  const cx=1650,cy=210;
+  ctx.save();ctx.translate(cx,cy);ctx.scale(p,p);ctx.rotate(.02);ctx.translate(-cx,-cy);
+  shape(rectP(1410,40,480,340),{key:640,lw:3.4});icon(l.icon,lt,cx,cy);
+  ctx.restore();
+}
+function exterior(t){
+  const st=simTime(t),e=st-BOOM,frozen=t>=FREEZE&&t<UNFREEZE;
+  let z=1.12,cx=1010,cy=560,plx=0;
+  if(t>=FREEZE){const p=ease(prog(t,FREEZE,18));z=lerp(1.12,1.35,p)+.012*Math.max(0,t-18)/37;cx=lerp(1010,1000,p);cy=lerp(560,620,p);plx=Math.sin(Math.PI*p)*150}
+  if(t>=UNFREEZE)z=lerp(z,1.2,easeOut(prog(t,UNFREEZE,56)));
+  let sh=0;if(e>=0&&!frozen)sh=(t<FREEZE?30:40)*Math.pow(1-prog(t<FREEZE?e:t-UNFREEZE,0,1.6),2);
+  const dx=h(Math.floor(t*30),1)*sh,dy=h(Math.floor(t*30),2)*sh;
+  const P={x:PC.x+PC.rx*Math.cos(TH0),y:PC.y+PC.ry*Math.sin(TH0),s:lerp(.85,1.5,(Math.sin(TH0)+1)/2)};
+  let head=null;
+  cam(z,cx,cy,()=>{
+    ctx.save();ctx.translate(plx*.6,0);sky(frozen?FREEZE:t);hills();ctx.restore();
+    ctx.save();ctx.translate(plx*.25,0);ground();forest(-60,822,560,21);forest(1450,822,560,22);ctx.restore();
+    ctx.save();ctx.translate(-plx*.15,0);
+    if(t>=17.9){const mo=easeOut(prog(t,17.9,18.3))*90;shape(ellP(P.x,P.y+2,52,12,0,16),{key:801,fill:INK});shape(ellP(P.x+mo,P.y-2+mo*.05,52,12,0,16),{key:802,fill:'#dcdcdc'})}
+    const u=t>=RUN0&&t<RUN1?unclePos(t):null;
+    if(u&&!u.front)head=drawUncle(t,P);
+    boomBack(e);
+    ctx.save();ctx.translate(1000,820);plant(st>=13.3);ctx.restore();
+    boomFront(e,st,frozen);
+    if(!(u&&!u.front))head=drawUncle(t,P)||head;
+    ctx.restore();
   },dx,dy);
-  T('01:23:44',80,95,82,{align:'left',c:RED,a:prog(lt,.3,.6)});
+  if(head)head={x:W/2+(head.x-cx-plx*.15)*z,y:H/2+(head.y-cy)*z};
+  if(t>=FREEZE&&t<FREEZE+.9){const q=prog(t,FREEZE,FREEZE+.9);withAlpha(1-q,()=>{shape(circP(W/2+100,300,80+q*1400,48),{fill:null,lw:6,amp:2,key:1});shape(circP(W/2+100,300,40+q*1100,48),{fill:null,lw:2.5,amp:2,key:2})})}
+  if(frozen){ctx.save();ctx.globalAlpha=.05*prog(t,FREEZE,FREEZE+.4)*prog(UNFREEZE-t,0,.2);ctx.fillStyle='#3b4a6b';ctx.fillRect(0,0,W,H);ctx.restore()}
+  bubble(t,head);card(t);
+  if(t>=UNFREEZE&&t<UNFREEZE+1.2)T('ой!',W/2+700*(t-UNFREEZE),300-200*(t-UNFREEZE),80,{c:RED,a:1-prog(t,UNFREEZE+.8,UNFREEZE+1.2),rot:-.2});
+}
+function flash(lt){
+  if(lt<.07){ctx.fillStyle=INK;ctx.fillRect(0,0,W,H);return}
+  for(let i=0;i<24;i++){const a=i/24*TAU;line(W/2+Math.cos(a)*120,H/2+Math.sin(a)*120,W/2+Math.cos(a)*1400,H/2+Math.sin(a)*1400,{lw:3,stroke:i%3?INK:RED,amp:3,key:i})}
+}
+function endCard(lt){
+  line(-100,860,2020,860,{key:13});marks(16,0,870,1920,150,30);
+  T('Чому вибухнув Чорнобиль?',W/2,300,96,{a:prog(lt,.1,.5)});
+  T('далі: чому затонув «Титанік»?',W/2,420,52,{w:500,c:GREY,a:prog(lt,.6,1)});
+  const wave=Math.sin(lt*9);
+  uncle(W/2,880,1.9,{soot:true,face:'smile',aR:2.4+.35*wave});
+  withAlpha(.7,()=>{for(let i=0;i<3;i++){const x=W/2-40+i*40,y=560-((lt*50+i*20)%50);line(x,y,x+h(i,1)*5,y-16,{lw:2,amp:.6,key:i})}});
 }
 
-function reactorIcon(x,y){shape(rectP(x-90,y-95,180,190),{key:500});for(let i=0;i<4;i++)shape(rectP(x-62+i*38,y-130+(i%2)*40,14,150),{key:501+i,fill:INK,lw:2});shape(rectP(x-105,y-105,210,24),{key:506});marks(7,x-80,y-60,160,140,10,1.8)}
-function s8(lt,d){
-  line(-100,930,2020,930,{key:13});marks(16,0,940,1920,120,30);
-  const y=430,items=[.2,.8,1.25,1.85,2.3].map(t=>back(prog(lt,t,t+.45)));
-  const pop=(p,x,fn)=>{if(p<=0)return;ctx.save();ctx.translate(x,y);ctx.scale(p,p);ctx.translate(-x,-y);fn();ctx.restore()};
-  pop(items[0],330,()=>{reactorIcon(330,y);T('небезпечна',330,y+160,50);T('конструкція',330,y+215,50)});
-  pop(items[1],650,()=>T('+',650,y,140));
-  pop(items[2],960,()=>{man(960,y+105,1.5,{cap:true,face:'worry',key:9});T('людські',960,y+160,50);T('помилки',960,y+215,50)});
-  pop(items[3],1270,()=>T('=',1270,y,140));
-  pop(items[4],1590,()=>{shape(star(1590,y,120,60,11,.2),{fill:RED,key:9});shape(scallop(1590,y,56,46,8,.2,1),{key:8});T('катастрофа',1590,y+160,54,{c:RED})});
-  T('далі: чому затонув «Титанік»?',960,815,52,{w:500,c:GREY,a:prog(lt,3.4,3.9)});
-}
-
-const SC=[{a:0,b:4.5,f:s1},{a:4.5,b:9.5,f:s2},{a:9.5,b:14.5,f:s3},{a:14.5,b:20,f:s4},{a:20,b:25,f:s5},{a:25,b:29.5,f:s6},{a:29.5,b:33,f:s7},{a:33,b:38,f:s8}];
-const CAP=[
-  [.4,4.4,'Ніч на 26 квітня 1986 року. Чорнобильська АЕС.'],
-  [4.6,9.4,'На 4-му блоці тестують: чи зможе турбіна, що зупиняється, ще трохи живити насоси?'],
-  [9.6,14.4,'Тест відклали на 10 годин. Потужність реактора впала майже до нуля.'],
-  [14.6,19.9,'Щоб підняти її, оператори витягли майже всі стрижні, що гальмують реакцію.'],
-  [20.1,24.9,'А в реакторі РБМК є вада: більше пари — сильніша реакція.'],
-  [25.1,29.4,'Натиснули аварійну кнопку. Але графітові кінчики стрижнів спершу *ПРИСКОРИЛИ* реакцію.'],
-  [29.7,32.9,'Пара розірвала реактор.'],
-  [33.1,37.9,'Причина: небезпечна конструкція + людські помилки.'],
-];
-function captions(t){
-  const c=CAP.find(c=>t>=c[0]&&t<c[1]);if(!c)return;
-  const words=c[2].split(' '),lt=t-c[0],per=Math.min(.16,(c[1]-c[0])*.55/words.length);
-  ctx.font='700 54px Hand';const lines=[[]];let wdt=0;const sp=ctx.measureText(' ').width;
-  words.forEach((w,i)=>{const ww=ctx.measureText(w.replace(/\*/g,'')).width;if(wdt+ww>1650&&lines[lines.length-1].length){lines.push([]);wdt=0}lines[lines.length-1].push([w,i,ww]);wdt+=ww+sp});
-  const fade=prog(c[1]-t,0,.25);
-  ctx.save();ctx.globalAlpha=.93*fade;ctx.fillStyle=PAPER;const bh=lines.length*60+24;ctx.fillRect(0,1012-(lines.length-1)*30-42,W,bh);ctx.restore();
-  lines.forEach((ln,li)=>{const tw=ln.reduce((s,x)=>s+x[2],0)+sp*(ln.length-1);let x=W/2-tw/2;const y=1012-(lines.length-1)*30+li*60;
-    ln.forEach(([w,i,ww])=>{const a=prog(lt,i*per,i*per+.12)*fade;const up=w.startsWith('*');w=w.replace(/\*/g,'');
-      T(w,x,y+(1-a)*8,54,{align:'left',a,c:up?RED:INK});x+=ww+sp})});
-}
-
+/* ---------- монтаж ---------- */
+const SC=[
+  {a:0,b:4,f:a1},{a:4,b:7.5,f:a2},{a:7.5,b:10.5,f:a3},{a:10.5,b:13,f:a4},
+  {a:13,b:13.25,f:flash},{a:13.25,b:57,f:null},{a:57,b:60,f:endCard}];
 function draw(t){
-  BOIL=Math.floor(t*8)%3;           // «живе» тремтіння лінії, як у мальованій анімації
+  BOIL=Math.floor(t*8)%3;
   ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle=PAPER;ctx.fillRect(0,0,W,H);
   const s=SC.find(s=>t>=s.a&&t<s.b)||SC[SC.length-1];
-  s.f(t-s.a,s.b-s.a);
-  if(!(t>=29.5&&t<29.66))captions(t);
-  T('чому це сталося?',1840,1050,30,{align:'right',w:500,c:GREY,a:s.f===s7||s.f===s6?0:1});
-  let fade=0;for(const b of[4.5,9.5,14.5,20,25,33])fade=Math.max(fade,1-Math.abs(t-b)/.18);
-  fade=Math.max(fade,1-t/.35,1-(DUR-t)/.5);
+  if(s.f)s.f(t-s.a,s.b-s.a);else exterior(t);
+  const fade=Math.max(1-t/.4,1-(DUR-t)/.6,1-Math.abs(t-57)/.2);
   if(fade>0){ctx.fillStyle=`rgba(255,255,255,${clamp(fade)})`;ctx.fillRect(0,0,W,H)}
 }
-
 window.DUR=DUR;window.renderAt=draw;
 (async()=>{await document.fonts.load('700 50px Hand','Їїa');await document.fonts.load('500 50px Hand','Їїa');window.ready=true;
   if(!location.search.includes('render')){let t0=performance.now();const loop=()=>{const t=((performance.now()-t0)/1000)%DUR;draw(t);requestAnimationFrame(loop)};loop();
