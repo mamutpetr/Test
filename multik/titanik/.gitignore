@@ -1,0 +1,7 @@
+*.wav
+frames/
+frames_v/
+master_vertical.mp4
+node_modules/
+preview/
+shorts_tmp/
