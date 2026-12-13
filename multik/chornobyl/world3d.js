@@ -124,7 +124,7 @@ function controlRoom3(t,o={}){
     qbox(xa,60,z1-140,xa+300,520,z1-20,{key:i*13,fill:i%2?'#ffffff':'#fafafa',deco:(f,m)=>{if(f==='front')panelDeco(i,t,m)}})}
   // пульт
   qbox(-1650,0,1700,1650,95,1950,{key:21,fill:'#efefef',deco:(f,m)=>{if(f==='top')for(let k=0;k<40;k++)for(let r=0;r<2;r++){const P=m(.02+k*.024,.3+r*.3);const p=P3(P);if(p)dot(p.x,p.y,Math.max(1.2,6*p.s),(k*3+r)%7===0?RED:INK)}}});
-  if(o.gauge!==undefined)sprite([1350,330,z1-145],2.4,0,0,()=>{shape(circP(0,0,95,24),{key:950,fill:'#fff'});gauge(0,40,80,o.gauge,{lw:2})},{dz:-10});
+  if(o.gauge!==undefined)sprite([1350,330,z1-145],1.1,0,0,()=>{shape(circP(0,0,95,24),{key:950,fill:'#fff'});gauge(0,40,80,o.gauge,{lw:2})},{dz:-10});
   // оператори
   const fr=!!o.frozen;
   man3([-750,0,1580],1,{cap:true,look:fr?0:Math.sin(t*1.3)*.6,key:1,blink:!fr&&(t%3.1)<.12});
