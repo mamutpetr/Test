@@ -10,28 +10,33 @@ const head = (title, sub) => [
   { text: title, y: 130, size: 72, maxw: 1000 },
   ...(sub ? [{ text: sub, y: 196, size: 40, c: GREY, w: 500 }] : []),
 ];
+// таймінги беруться з timeline.js (згенеровано layout.py за голосом)
+const TLsrc = fs.readFileSync(path.join(ROOT, 'timeline.js'), 'utf8');
+const TL = JSON.parse(TLsrc.slice(TLsrc.indexOf('{'), TLsrc.lastIndexOf('}') + 1));
+const S = TL.S, K = TL.K, L = Object.fromEntries(TL.lines.map(l => [l.id, l.t])), DUR = TL.duration;
+const BOOM = [15.6, 18.0];
 const SHORTS = [
-  { name: '01_shcho_stalosia_o_0123_ch1', segs: [[0, 23.2]],
+  { name: '01_shcho_stalosia_o_0123_ch1', segs: [[0, S.TURB]],
     items: [...head('Що сталося о 01:23?', 'Чорнобиль · частина 1/3'),
       { text: 'ніч на 26 квітня 1986…', y: 1700, size: 60, c: GREY, w: 500, from: 0.5, to: 15.5 },
-      { text: 'далі — частина 2 →', y: 380, size: 70, c: RED, from: 21.6 }] },
-  { name: '02_navishcho_vytiahly_stryzhni_ch2', segs: [[15.6, 18.0], [23.2, 39.2]],
+      { text: 'далі — частина 2 →', y: 380, size: 70, c: RED, from: S.TURB - 1.8 }] },
+  { name: '02_navishcho_vytiahly_stryzhni_ch2', segs: [BOOM, [S.TURB, S.CHAN]],
     items: [...head('Навіщо витягли стрижні?', 'Чорнобиль · частина 2/3'),
-      { text: 'далі — частина 3 →', y: 1880, size: 50, c: RED, from: 16.8 }] },
-  { name: '03_chomu_reaktor_vybukhnuv_ch3', segs: [[15.6, 18.0], [39.2, 61]],
+      { text: 'далі — частина 3 →', y: 1880, size: 50, c: RED, from: 2.4 + S.CHAN - S.TURB - 1.8 }] },
+  { name: '03_chomu_reaktor_vybukhnuv_ch3', segs: [BOOM, [S.CHAN, DUR]],
     items: [...head('Чому ж він вибухнув?', 'Чорнобиль · частина 3/3')] },
-  { name: '04_chornobyl_ostannia_khvylyna_15s', segs: [[1.2, 2.6], [3.6, 5.0], [5.4, 6.6], [7.8, 8.8], [9.4, 10.6], [11.0, 12.0], [12.6, 18.4], [20.6, 23.2]],
+  { name: '04_chornobyl_ostannia_khvylyna', segs: [[1.2, 2.6], [3.6, 5.0], [5.4, 6.6], [7.8, 8.8], [9.4, 10.6], [11.0, 12.0], [12.6, 18.4], [19.2, S.TURB - 0.1]],
     items: [...head('Остання хвилина Чорнобиля', '01:23, 26 квітня 1986'),
-      { text: 'пояснення — у частинах 1–3', y: 380, size: 54, c: RED, from: 13.4 }] },
-  { name: '05_knopka_yaka_ne_vriatuvala_15s', segs: [[9.0, 10.6], [12.2, 18.0], [44.6, 50.0]],
+      { text: 'пояснення — у частинах 1–3', y: 380, size: 54, c: RED, from: 15 }] },
+  { name: '05_knopka_yaka_ne_vriatuvala', segs: [[9.0, 10.6], [12.2, 18.0], [S.ROD, K.FAST + 2.2]],
     items: [...head('Кнопка, яка не врятувала', 'АЗ-5 · Чорнобиль')] },
-  { name: '06_pedal_gazu_rbmk_15s', segs: [[15.6, 17.9], [39.2, 44.6], [50.4, 54.0], [54.8, 57.4]],
+  { name: '06_pedal_gazu_rbmk', segs: [[15.6, 17.9], [S.CHAN, S.ROD], [L.L9 - 0.15, S.END]],
     items: [...head('Педаль газу, що тисне сама', 'головна вада реактора РБМК')] },
-  { name: '07_211_stryzhniv_8_15s', segs: [[15.6, 17.9], [28.6, 39.2]],
+  { name: '07_211_stryzhniv_8', segs: [[15.6, 17.9], [S.CR2, S.CHAN]],
     items: [...head('211 стрижнів → 8', 'як «розігнали» реактор')] },
-  { name: '08_shcho_vseredyni_reaktora_15s', segs: [[13.8, 15.6], [39.2, 50.0]],
+  { name: '08_shcho_vseredyni_reaktora', segs: [[13.8, 15.6], [S.CHAN, S.EXT2]],
     items: [...head('Що було всередині реактора?', 'Чорнобиль · 01:23')] },
-  { name: '09_chornobyl_povnistiu_61s', segs: [[0, 61]],
+  { name: '09_chornobyl_povnistiu', segs: [[0, DUR]],
     items: [...head('Чому вибухнув Чорнобиль?', 'повна версія')] },
 ];
 

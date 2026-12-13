@@ -1,4 +1,4 @@
-"""Звук для v3: python3 audio.py -> sound.wav + talk.js (таймінги складів для губ і тексту)."""
+"""Звук для v4: python3 audio.py -> sound.wav (голос ElevenLabs з voice/, шуми, музика). Спершу tts.py і layout.py."""
 import json, re, wave
 import numpy as np
 
@@ -75,48 +75,25 @@ def hum(d, f=100, g=0.02):
     return fadeio((np.sin(2 * np.pi * f * t) + .4 * np.sin(2 * np.pi * 2 * f * t) + .15 * np.sin(2 * np.pi * 3 * f * t)) * g + band(noise(d), 200, 2500) * g * .6, .3, .3)
 
 
-# ---------- голос дядька ----------
-VOW = {'а': (800, 1250), 'я': (780, 1450), 'о': (520, 900), 'у': (340, 760), 'ю': (340, 1100),
-       'е': (540, 1750), 'є': (540, 1850), 'и': (430, 1650), 'і': (310, 2250), 'ї': (310, 2250)}
+# ---------- голос диктора (ElevenLabs, voice/*.mp3) ----------
+import subprocess
+S, KW = TL["S"], TL["K"]
+TEMPO = TL.get("tempo", 1.0)
+vo = np.zeros(N)
 
 
-def voice(vowel, d, f0a, f0b):
-    t = tt(d)
-    f0 = (f0a + (f0b - f0a) * t / d) * (1 + 0.012 * np.sin(2 * np.pi * 5.5 * t))
-    ph = np.cumsum(f0) / SR
-    F1, F2 = VOW[vowel]
-    sig = np.zeros_like(t)
-    for k in range(1, int(4200 / f0a)):
-        fk = k * f0a
-        a = np.exp(-((fk - F1) / 150) ** 2) + 0.55 * np.exp(-((fk - F2) / 230) ** 2) + 0.12 / k + 0.05 * np.exp(-((fk - 2900) / 300) ** 2)
-        sig += a * np.sin(2 * np.pi * k * ph)
-    e = np.minimum(1, t / 0.012) * np.minimum(1, (d - t) / 0.02)
-    c = band(noise(d), 1200, 4000) * np.exp(-t / 0.012) * rnd.uniform(0.2, 0.9)
-    return sig * e / 2.2 + c * 0.6
+def load_mp3(path):
+    raw = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", path, "-af", f"atempo={TEMPO}", "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"],
+                         capture_output=True, check=True).stdout
+    return np.frombuffer(raw, dtype=np.float32).astype(np.float64)
 
 
-talk = {}
 for ln in TL["lines"]:
-    t = ln["t"]; txt = ln["text"]; syl = []
-    nv = max(1, sum(ch.lower() in VOW for ch in txt))
-    q = txt.rstrip().endswith("?"); base = 172 if "!" in txt else 160
-    under = 39.2 <= t < 50.0           # у масці під водою — приглушено
-    for i, ch in enumerate(txt):
-        lc = ch.lower()
-        if lc in VOW:
-            d = 0.078 + 0.02 * rnd.random(); k = len(syl) / nv
-            f0 = base * (1 + 0.08 * np.sin(len(syl) * 1.7)) * (1 - 0.1 * k)
-            if q and k > 0.75: f0 *= 1 + 0.5 * (k - 0.75) / 0.25
-            if ch.isupper() and txt[max(0, i - 1)].isupper(): f0 *= 1.25
-            v = voice(lc, d, f0, f0 * 0.97)
-            if under: v = lowpass(v, 1100) * 1.6
-            at(t, v, 0.34)
-            syl.append([round(t, 3), round(t + d, 3), i]); t += d + 0.012
-        elif ch in ",:—–-": t += 0.13
-        elif ch in ".!?…=+": t += 0.26
-    talk[ln["id"]] = {"syl": syl, "end": round(t, 3)}
-with open("talk.js", "w", encoding="utf-8") as f:
-    f.write("window.TALK=" + json.dumps(talk, ensure_ascii=False) + ";\n")
+    v = load_mp3(f"voice/{ln['id']}.mp3")
+    v = v / max(1e-6, np.max(np.abs(v)))
+    if S["CHAN"] <= ln["t"] < S["EXT2"]:          # у масці: легкий «підводний» відтінок
+        v = 0.55 * v + 0.6 * lowpass(v, 2200)
+    at(ln["t"], v, 0.8, vo)
 
 # ================= ХОЛОДНЕ ВІДКРИТТЯ =================
 t = tt(5.0)
@@ -151,59 +128,64 @@ cut = int((17.6 - 17.0) * SR); mix[cut:] *= np.exp(-np.arange(len(mix) - cut) / 
 at(17.0, mix)
 
 # ================= СТОП-ЧАС і оповідач =================
-at(17.6, sweep(500, 35, 1.0) * env(tt(1.0), 0.005, 0.5), 0.4); at(17.6, whoosh(1.0, 80, 600), 0.35)
-t = tt(38.0)
-at(17.6, fadeio((np.sin(2 * np.pi * 41 * t) + 0.4 * np.sin(2 * np.pi * 61.7 * t)) * 0.03, 1.0, 0.3))
+FREEZE, UNFREEZE, SNAP = S["FREEZE"], S["UNFREEZE"], S["SNAP"]
+at(FREEZE, sweep(500, 35, 1.0) * env(tt(1.0), 0.005, 0.5), 0.4); at(FREEZE, whoosh(1.0, 80, 600), 0.35)
+t = tt(UNFREEZE - FREEZE)
+at(FREEZE, fadeio((np.sin(2 * np.pi * 41 * t) + 0.4 * np.sin(2 * np.pi * 61.7 * t)) * 0.03, 1.0, 0.3))
 at(18.3, whoosh(0.35, 600, 4000), 0.15); at(18.6, metal(523, 0.7), 0.06); at(19.1, sweep(220, 660, 0.25) * env(tt(0.25), 0.005, 0.12), 0.18)
 
-# свипи-переходи
-for s in (23.2, 28.6, 33.8, 44.6, 50.0): at(s - 0.2, whoosh(0.45, 400, 5000), 0.32)
-at(39.0, whoosh(0.4, 300, 3000), 0.25); at(39.2, band(noise(0.8), 200, 3000) * env(tt(0.8), 0.003, 0.25), 0.4)  # «бульк» у канал
+# свипи-переходи між локаціями
+for k in ("TURB", "CR2", "HALL", "ROD", "EXT2"): at(S[k] - 0.2, whoosh(0.45, 400, 5000), 0.32)
+at(S["CHAN"] - 0.2, whoosh(0.4, 300, 3000), 0.25); at(S["CHAN"], band(noise(0.8), 200, 3000) * env(tt(0.8), 0.003, 0.25), 0.4)  # «бульк»
+# кран-удари камери: короткий «вжик» + низький удар
+for k in ("GO", "BRAVE", "PEDAL", "FAST", "ALL"):
+    at(KW[k] - 0.12, whoosh(0.22, 800, 6000), 0.16); at(KW[k], thud(65, 0.3), 0.18)
 
 # машинний зал: турбіна на вибігу + біг
-t = tt(5.4); f = 420 * np.exp(-t * 0.18)
-at(23.2, fadeio((np.sin(2 * np.pi * np.cumsum(f) / SR) + 0.5 * np.sin(4 * np.pi * np.cumsum(f) / SR)) * 0.03 + band(noise(5.4), 80, 500) * 0.05, 0.1, 0.2))
-s = 23.45
-while s < 27.7: at(s, thud(150 + 30 * rnd.random(), 0.06), 0.07); s += 0.11
+d = S["CR2"] - S["TURB"]; t = tt(d); f = 420 * np.exp(-t * 0.18)
+at(S["TURB"], fadeio((np.sin(2 * np.pi * np.cumsum(f) / SR) + 0.5 * np.sin(4 * np.pi * np.cumsum(f) / SR)) * 0.03 + band(noise(d), 80, 500) * 0.05, 0.1, 0.2))
+s = S["TURB"] + 0.25
+while s < S["TURB"] + 4.5: at(s, thud(150 + 30 * rnd.random(), 0.06), 0.07); s += 0.11
 # пультова 2: годинник шалено крутиться
-at(28.6, hum(5.2, 100, 0.02))
-s = 28.9
-while s < 31.6: at(s, click(0.02), 0.2); s += max(0.035, 0.16 - (s - 28.9) * 0.06)
+at(S["CR2"], hum(S["HALL"] - S["CR2"], 100, 0.02))
+s = S["CR2"] + 0.3
+while s < S["CR2"] + 3.0: at(s, click(0.02), 0.2); s += max(0.035, 0.16 - (s - S["CR2"] - 0.3) * 0.06)
 # центральний зал: стрижні вистрибують, луна
 RODX = [960 + i * 40 * (.75 + .25 * (j + 7) / 14) for i, j in [(-11, -3), (-7, 4), (-3, -5), (1, 2), (5, -2), (9, 5), (12, 0), (-14, 1)]]
-lts = np.linspace(0, 5.4, 5400)
+lts = np.linspace(0, 6, 6000)
 ux = 280 + (1650 - 280) * (lambda p: p * p * (3 - 2 * p))(np.clip((lts - 0.5) / 4.1, 0, 1))
 for x in RODX:
     k = np.argmax(ux >= x - 40)
     if ux[k] >= x - 40:
-        s0 = 33.8 + lts[k]
+        s0 = S["HALL"] + lts[k]
         at(s0, thud(85, 0.35), 0.3); at(s0 + 0.15, metal(310, 0.9), 0.05); at(s0 + 0.4, metal(310, 0.9), 0.02)
-s = 34.3
-while s < 38.4: at(s, thud(140 + 30 * rnd.random(), 0.07), 0.06); s += 0.11
-at(33.8, hum(5.4, 60, 0.015))
+s = S["HALL"] + 0.5
+while s < S["HALL"] + 4.6: at(s, thud(140 + 30 * rnd.random(), 0.07), 0.06); s += 0.11
+at(S["HALL"], hum(S["CHAN"] - S["HALL"], 60, 0.015))
 # канал: бульбашки густішають, гул води
-s = 39.3
-while s < 44.6:
-    q = (s - 39.2) / 5.4; at(s, pop(250 + rnd.uniform(0, 500)), 0.05 + 0.06 * q); s += rnd.uniform(0.03, 0.2) * (1.2 - q)
-at(39.2, fadeio(lowpass(noise(5.4), 300) * np.linspace(0.6, 1.4, int(5.4 * SR)) * 0.5, 0.2, 0.2))
-# стрижень: механізм, спалах реакції
-d = 2.4; t = tt(d); at(44.8, band(noise(d), 500, 1600) * 0.12 + sweep(90, 70, d) * 0.04)
-at(46.9, thud(40, 1.2), 0.7); at(46.9, sweep(80, 400, 2.6, lambda p: np.tanh(2 * np.sin(p))) * np.linspace(0.02, 0.18, int(2.6 * SR)))
-at(46.9, lowpass(noise(3.0), 150) * np.linspace(0.5, 2.2, int(3.0 * SR)))
+d = S["ROD"] - S["CHAN"]; s = S["CHAN"] + 0.1
+while s < S["ROD"]:
+    q = (s - S["CHAN"]) / d; at(s, pop(250 + rnd.uniform(0, 500)), 0.05 + 0.06 * q); s += rnd.uniform(0.03, 0.2) * (1.2 - q)
+at(S["CHAN"], fadeio(lowpass(noise(d), 300) * np.linspace(0.6, 1.4, int(d * SR)) * 0.5, 0.2, 0.2))
+# стрижень: механізм, спалах реакції на слові «прискорили»
+F = KW["FAST"]; d = F - S["ROD"]; t = tt(d); at(S["ROD"] + 0.2, band(noise(d), 500, 1600) * 0.12 + sweep(90, 70, d) * 0.04)
+at(F, thud(40, 1.2), 0.7); at(F, sweep(80, 400, 2.6, lambda p: np.tanh(2 * np.sin(p))) * np.linspace(0.02, 0.18, int(2.6 * SR)))
+d = S["EXT2"] - F; at(F, fadeio(lowpass(noise(d), 150) * np.linspace(0.5, 2.2, int(d * SR)), 0.01, 0.3))
 # екстер'єр: клацання, розмороження, полетів
-at(55.3, band(noise(0.05), 2000, 9000) * env(tt(0.05), 0.0005, 0.008), 0.9)
-at(55.05, whoosh(0.55, 200, 3000)[::-1], 0.3)
+at(SNAP + 0.3, band(noise(0.05), 2000, 9000) * env(tt(0.05), 0.0005, 0.008), 0.9)
+at(SNAP + 0.05, whoosh(0.55, 200, 3000)[::-1], 0.3)
 t = tt(3.0)
-at(55.6, np.sin(2 * np.pi * np.cumsum(50 * np.exp(-t * 0.8) + 22) / SR) * env(t, 0.004, 0.8) * 0.9 + lowpass(noise(3.0), 700) * env(t, 0.002, 0.5) * 2.2)
-at(55.75, fadeio(sweep(300, 1600, 1.1), 0.05, 0.1), 0.12)
+at(UNFREEZE, np.sin(2 * np.pi * np.cumsum(50 * np.exp(-t * 0.8) + 22) / SR) * env(t, 0.004, 0.8) * 0.9 + lowpass(noise(3.0), 700) * env(t, 0.002, 0.5) * 2.2)
+at(UNFREEZE + 0.15, fadeio(sweep(300, 1600, 1.1), 0.05, 0.1), 0.12)
 for ln in TL["lines"]:
     if ln.get("icon"): at(ln["t"] + 0.02, pop(600), 0.15)
 # фінал
-at(57.55, tone(880, 1.6, 0.002, 0.6, (1, 0.3, 0.1)), 0.08)
-for f in (261.63, 329.63, 392.0, 523.25): at(57.6 + (f > 400) * 0.12, tone(f, 2.4, 0.004, 0.8, (1, 0.4, 0.15)), 0.05)
+E = S["END"]
+at(E + 0.15, tone(880, 1.6, 0.002, 0.6, (1, 0.3, 0.1)), 0.08)
+for f in (261.63, 329.63, 392.0, 523.25): at(E + 0.2 + (f > 400) * 0.12, tone(f, 2.4, 0.004, 0.8, (1, 0.4, 0.15)), 0.05)
 
 # ================= МУЗИКА (позитивна) =================
-beat = 60 / 124; M0, M1 = 19.2, 55.3
+beat = 60 / 124; M0, M1 = 19.3, SNAP + 0.3
 notes = dict(C=261.63, D=293.66, E=329.63, F=349.23, G=392.0, A=440.0, B=493.88)
 prg = [('C', 'E', 'G'), ('G', 'B', 'D'), ('A', 'C', 'E'), ('F', 'A', 'C')]
 k = 0
@@ -217,16 +199,19 @@ while M0 + k * beat / 2 < M1:
         at(s, tone(notes[ch[0]] / 4, 0.5, 0.005, 0.25, (1, 0.3)), 0.1, mus)
     if k % 8 == 4: n = noise(0.12); at(s, (n - lowpass(n, 1500)) * env(tt(0.12), 0.001, 0.04), 0.09, mus)
     k += 1
-a, b = int(39.2 * SR), int(50.0 * SR)                       # під водою — приглушено
+a, b = int(S["CHAN"] * SR), int(S["EXT2"] * SR)                       # під водою — приглушено
 seg = lowpass(mus[a:b], 700) * 1.5
 x = np.linspace(0, 1, b - a); w = np.clip(np.minimum(x * 20, (1 - x) * 20), 0, 1)
 mus[a:b] = mus[a:b] * (1 - w) + seg * w
-out += mus
+# музика стишується під голос
+ve = lowpass(np.abs(vo), 6); ve = np.clip(ve / max(1e-6, np.percentile(ve[ve > 1e-4], 60)), 0, 1)
+out = np.tanh(out * 1.3) / np.tanh(1.3) * 0.75
+out += mus * (1 - 0.6 * ve) + vo
 
-out = np.tanh(out * 1.3) / np.tanh(1.3)
+out = np.tanh(out * 1.1) / np.tanh(1.1)
 out *= 0.9 / max(1e-6, np.max(np.abs(out)))
 out[-int(0.6 * SR):] *= np.linspace(1, 0, int(0.6 * SR))
 with wave.open("sound.wav", "wb") as w_:
     w_.setnchannels(1); w_.setsampwidth(2); w_.setframerate(SR)
     w_.writeframes((np.clip(out, -1, 1) * 32767).astype(np.int16).tobytes())
-print("sound.wav + talk.js", DUR, "s")
+print("sound.wav", DUR, "s")

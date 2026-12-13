@@ -2,7 +2,7 @@
 <html lang="uk">
 <head>
 <meta charset="utf-8">
-<title>Чому вибухнув Чорнобиль? (v3)</title>
+<title>Чому вибухнув Чорнобиль? (v4)</title>
 <style>
 @font-face{font-family:Hand;font-weight:500;src:url(fonts/caveat-cyrillic-500-normal.woff2) format('woff2');unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
 @font-face{font-family:Hand;font-weight:500;src:url(fonts/caveat-latin-500-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+2000-206F}
@@ -188,7 +188,7 @@ function sky(tw){
 function hills(){shape([[-500,690],[150,630],[380,660],[640,590],[900,640],[1180,575],[1480,630],[1760,585],[2420,640],[2420,820],[-500,820]],{key:11,lw:2.2,fill:'#f7f7f7'});marks(3,0,600,1920,90,25,1.7)}
 function ground(){ctx.fillStyle=PAPER;ctx.fillRect(-600,820,3200,700);line(-500,820,2420,820,{key:12});marks(4,-400,835,2700,360,110)}
 
-const OX=1070,OY=490,LID0=15.8,BOOM=17.0,FREEZE=17.6,UNFREEZE=55.6,SLOW=.01;
+const OX=1070,OY=490,LID0=15.8,BOOM=17.0,FREEZE=TL.S.FREEZE,UNFREEZE=TL.S.UNFREEZE,SLOW=.01;
 function simTime(t){if(t<FREEZE)return t;if(t<UNFREEZE)return FREEZE+(t-FREEZE)*SLOW;return FREEZE+(UNFREEZE-FREEZE)*SLOW+(t-UNFREEZE)}
 const DEB=(()=>{const R=rng(55);return Array.from({length:56},()=>{const a=-Math.PI/2+(R()-.5)*2.2;const v=380+R()*700;return{vx:Math.cos(a)*v,vy:Math.sin(a)*v,L:8+R()*14}})})();
 function lidPos(st){const p=easeOut(prog(st,LID0,LID0+2.2));return{x:OX+70*p,y:OY-175*p-Math.max(0,st-LID0-2.2)*18,rot:(st-LID0)*4.2,on:st>=LID0}}
@@ -380,26 +380,76 @@ function bubble(t,head,L){
 const K=(x,y,z=1,r=0)=>({x,y,z,r});
 function camPath(keys,u){let i=0;while(i<keys.length-2&&u>keys[i+1][0])i++;const[a,A]=keys[i],[b,B]=keys[i+1];const e=ease(prog(u,a,b));return{x:lerp(A.x,B.x,e),y:lerp(A.y,B.y,e),z:lerp(A.z,B.z,e),r:lerp(A.r,B.r,e)}}
 const P0={x:720,y:985,s:1.45},E0={x:1000,y:995,s:1.5};
+const S_=TL.S,K_=TL.K,LT=Object.fromEntries(TL.lines.map(l=>[l.id,l.t]));
+const SNAP=S_.SNAP;
+/* сцени (абсолютний час t) */
+function sceneExt1(t){const frozen=t>=FREEZE;const P=P0;
+  const orbit=Math.sin(Math.PI*ease(prog(t,FREEZE,18.8)))*150;
+  ctx.save();ctx.translate(-orbit*.15,0);
+  exteriorWorld(t,{st:simTime(t),frozen,manhole:()=>{if(t>=18.3){const mo=easeOut(prog(t,18.3,18.6))*90;shape(ellP(P.x,P.y+2,52,12,0,16),{key:801,fill:INK});shape(ellP(P.x+mo,P.y-2+mo*.05,52,12,0,16),{key:802,fill:'#dcdcdc'})}}});
+  if(t>=18.6){const g=Math.sin(t*6),L2=LT.L2,go=K_.GO;
+    if(t<19.3){const q=back(prog(t,18.6,19.2));ctx.save();ctx.beginPath();ctx.rect(P.x-200,P.y-400,400,404);ctx.clip();uncle(P.x,P.y+lerp(190,0,q),P.s,{aL:2.6,aR:2.6,headRef:false});ctx.restore()}
+    else uncle(P.x,P.y,P.s,{mouth:mouthAt(t),aR:t>go-.1?1.9+.3*g:(t>L2?.9+.2*Math.sin(t*3):.15),aL:t<L2-.1?2.7:(t<go-.1?2.2:.15),look:t<L2-.1?Math.sin(t*3):(t<go?-1:.5),flip:t>go-.1?1:1})}
+  ctx.restore()}
+function sceneTurb(t){const lt=t-S_.TURB,spin=40*Math.exp(-lt*.45)*lt+lt*8;turbineHall(t,spin);const ux=unTurb(lt),run=lt>.25&&lt<4.5;
+  if(run)runFx(ux,960,1.5,1,t);uncle(ux,960,1.5,{mouth:mouthAt(t),walk:run?t*34:undefined,stride:16,aL:run?.15+.9*Math.sin(t*34):(lt>4.5?2.3+.2*Math.sin(t*4):.15),aR:run?.15-.9*Math.sin(t*34):.15,rot:run?.12:0,look:run?1:-.5,flip:lt>4.6?-1:1});
+  par(1.5,()=>blurLayer(6,railing))}
+function sceneCR2(t){const lt=t-S_.CR2,spin=lt*lt*1.4;const hh=1+Math.floor(spin*12/60)%12,mm=Math.floor(spin*12)%60;
+  controlRoom(t,{clock:[hh,mm,Math.floor(spin*720)%60]});operators(t,true);
+  shape(circP(1880,430,95,24),{key:950,fill:'#fff'});const v=lerp(.5,.012,ease(prog(lt,.8,3)));gauge(1880,470,80,v,{lw:2});
+  uncle(2150,975,2.1,{mouth:mouthAt(t),aL:2.3+.25*Math.sin(t*5),aR:.6,look:-1});
+  par(1.6,()=>blurLayer(7,chairs))}
+const hallX=lt=>lerp(280,1650,sstep(prog(lt,.5,4.6)));
+function sceneHall(t){const lt=t-S_.HALL,ux=hallX(lt);const lifts=RODX.map(([x])=>ease(prog(ux,x-40,x+160)));centralHall(t,lifts);
+  const run=lt>.5&&lt<4.6,br=t>K_.BRAVE-.1;if(run)runFx(ux,935,1.3,1,t);
+  uncle(ux,935,1.3,{mouth:mouthAt(t),walk:run?t*34:undefined,stride:16,aL:run?2.6:(br?2.5:.15),aR:run?.15-.9*Math.sin(t*34):(br?2.5:.15),rot:run?.12:0,look:run?1:(br?0:-1),sweat:br?t:0})}
+const DCH=()=>S_.ROD-S_.CHAN;
+const chanY=lt=>lerp(980,520,ease(prog(lt,0,Math.min(6.5,DCH()))));
+function chanUncle(t){const lt=t-S_.CHAN;return{x:1170,y:chanY(lt)+180+18*Math.sin(t*2.2)}}
+function sceneChan(t){const lt=t-S_.CHAN,heat=ease(prog(lt,.3,DCH()));channelInterior(t,heat);const U=chanUncle(t),ped=t>K_.PEDAL;
+  for(let k=0;k<4;k++){const by=U.y-300-((t*140+k*55)%220);shape(circP(1205+Math.sin(t*3+k)*6,by,5+k%2*3,8),{fill:null,lw:2,key:k})}
+  uncle(U.x,U.y,1.55,{mask:true,aL:ped?2.7+.15*Math.sin(t*12):2.2+.4*Math.sin(t*3),aR:ped?2.7+.15*Math.sin(t*12+1):2.4+.4*Math.sin(t*3+1),walk:t*6,stride:8,rot:ped?.12*Math.sin(t*9):.08*Math.sin(t*1.5)})}
+const FL=()=>K_.FAST-S_.ROD;
+function rodY(lt){return lerp(-100,1250,ease(prog(lt,.2,FL()+.9)))}
+const rodCamY=lt=>clamp(rodY(lt)-120,300,1100);
+function sceneRod(t){const lt=t-S_.ROD,rb=rodY(lt),flare=ease(prog(lt,FL(),FL()+1.3));rodScene(t,rb,flare);const uy=rodCamY(lt)+300;
+  uncle(1260,uy,1.5,{mask:true,aL:lt>1.2?1.6:.4,aR:2.6,flip:-1,rot:-.05,face:'o'})}
+function sceneExt2(t){const frozen=t<UNFREEZE;exteriorWorld(t,{st:simTime(t),frozen,manhole:()=>{shape(ellP(P0.x,P0.y+2,52,12,0,16),{key:801,fill:INK});shape(ellP(P0.x+90,P0.y+2,52,12,0,16),{key:802,fill:'#dcdcdc'})}});
+  const E=E0;if(t<UNFREEZE){const snap=prog(t,SNAP,SNAP+.3),l9=LT.L9;uncle(E.x,E.y,E.s,{mouth:mouthAt(t),sweat:t<K_.ALL?t:0,aL:t<l9?(t>K_.ALL?2.3:.4+.2*Math.sin(t*9)):.15,aR:snap>0?lerp(.15,2.5,snap):(t<l9?(t>K_.ALL?2.3:.4+.2*Math.sin(t*9+1)):.15),look:t>l9&&t<SNAP?-.8:0})}
+  else{const q=t-UNFREEZE;if(q<2.2)uncle(E.x+900*q,E.y-650*q+380*q*q,E.s,{face:'o',rot:q*7,aL:2.8,aR:2.8,walk:q*40,stride:14,headRef:false})}}
+function unTurb(lt){return lerp(520,4380,sstep(prog(lt,.25,4.5)))}
+
+/* рух камери: «ручна» плавність, дуга, кран-удар */
+const arc=(cx,cy,z,ang,R=0)=>({x:cx+Math.sin(ang)*R,y:cy,z,r:-ang*.06});
+const punch=(t,t0,amt=.12,d=.5)=>t<t0?0:amt*Math.exp(-(t-t0)/d)*(1-Math.exp(-(t-t0)/.05)); // crash-zoom
+const ext2Post=(lt,t)=>{if(t<UNFREEZE){ctx.save();ctx.globalAlpha=.05*prog(UNFREEZE-t,0,.2);ctx.fillStyle='#3b4a6b';ctx.fillRect(0,0,W,H);ctx.restore()}
+  if(t>=UNFREEZE&&t<UNFREEZE+1.2)T('ой!',1300+600*(t-UNFREEZE),320-200*(t-UNFREEZE),90,{c:RED,a:1-prog(t,UNFREEZE+.8,UNFREEZE+1.2),rot:-.2})};
+const freezeTint=(t)=>{if(t>=FREEZE){ctx.save();ctx.globalAlpha=.05*prog(t,FREEZE,FREEZE+.4);ctx.fillStyle='#3b4a6b';ctx.fillRect(0,0,W,H);ctx.restore()}};
+
 const SHOTS=[
- {a:0,b:3.2,lb:1,ref:[1010,560],cam:(lt,d)=>camPath([[0,K(1010,-260,1.05)],[1,K(1010,560,1.05)]],lt/d),
+ /* ---------- холодне відкриття ---------- */
+ {a:0,b:3.2,lb:1,ref:[1010,560],cam:(lt,d)=>{const c=camPath([[0,K(1010,-260,1.0)],[1,K(1010,560,1.1)]],lt/d);c.x=lerp(900,1010,ease(lt/d));c.r=lerp(.025,0,ease(lt/d));return c},
   draw:(lt)=>exteriorWorld(lt),post:(lt)=>T('26 квітня 1986, 01:23',90,890,46,{align:'left',w:500,c:GREY,a:prog(lt,1.4,2.2)})},
- {a:3.2,b:5.0,lb:1,ref:[1010,560],cam:(lt,d)=>{const u=easeIn(lt/d);return{x:lerp(1010,1125,sstep(lt/d)),y:lerp(560,578,sstep(lt/d)),z:lerp(1.05,8,u),r:0}},
+ {a:3.2,b:5.0,lb:1,ref:[1010,560],cam:(lt,d)=>{const u=easeIn(lt/d);return{x:lerp(1010,1125,sstep(lt/d)),y:lerp(560,578,sstep(lt/d)),z:lerp(1.1,8,u),r:lerp(0,.04,u)}},
   draw:(lt,d)=>blurLayer(easeIn(lt/d)*10,()=>exteriorWorld(3.2+lt))},
- {a:5.0,b:7.6,lb:1,cam:(lt,d)=>camPath([[0,K(760,560,1.04)],[1,K(1560,560,1.04)]],lt/d),
+ {a:5.0,b:7.6,lb:1,cam:(lt,d)=>({...camPath([[0,K(700,560,1.02)],[1,K(1600,540,1.16)]],lt/d),r:lerp(.012,-.012,lt/d)}),
   draw:(lt)=>{const t=5+lt;controlRoom(t);operators(t,false);par(1.6,()=>blurLayer(7,chairs))}},
- {a:7.6,b:9.0,lb:1,cam:(lt,d)=>({x:960,y:540,z:1+.06*lt/d,r:0}),
-  draw:(lt)=>{blurLayer(16,()=>{ctx.fillStyle='#f2f2f2';ctx.fillRect(-200,-200,2400,1500);const R=rng(4);for(let i=0;i<60;i++){const q=R();dot(R()*1920,R()*1080,20+R()*50,q<.15?rgba(RED,.6):q<.4?rgba('#ffd27a',.6):'rgba(120,120,120,.35)')}});
+ {a:7.6,b:9.0,lb:1,cam:(lt,d)=>({x:lerp(880,1030,ease(lt/d)),y:lerp(580,520,lt/d),z:lerp(1.0,1.22,ease(lt/d)),r:lerp(.035,-.02,lt/d)}),
+  draw:(lt)=>{blurLayer(16,()=>{ctx.fillStyle='#f2f2f2';ctx.fillRect(-300,-300,2600,1700);const R=rng(4);for(let i=0;i<60;i++){const q=R();dot(R()*1920,R()*1080,20+R()*50,q<.15?rgba(RED,.6):q<.4?rgba('#ffd27a',.6):'rgba(120,120,120,.35)')}});
     wallClock(960,540,330,1,23,34+Math.floor(lt),{lw:6});T('01:23',960,700,90,{c:GREY})}},
- {a:9.0,b:10.8,lb:1,cam:(lt,d)=>({x:860,y:560,z:1+.1*ease(lt/d),r:lerp(-.03,-.07,lt/d)}),
-  draw:(lt)=>{ctx.fillStyle='#f7f7f7';ctx.fillRect(-200,-200,2400,1500);marks(10,0,0,1920,1080,90);
+ {a:9.0,b:10.8,lb:1,cam:(lt,d)=>({x:lerp(780,900,lt/d),y:lerp(600,540,lt/d),z:1+.18*ease(lt/d),r:lerp(-.02,-.085,lt/d)}),
+  draw:(lt)=>{ctx.fillStyle='#f7f7f7';ctx.fillRect(-300,-300,2600,1700);marks(10,0,0,1920,1080,90);
     let v=lerp(.5,.012,ease(prog(lt,.2,1.5)));v=Math.max(.004,v+(lt>1.5?.005*Math.sin(lt*11):0));const low=gauge(860,720,420,v,{lw:4});
     T(`${Math.round(v*3200)} МВт`,860,830,100,{c:low?RED:INK});if(low&&Math.sin(lt*14)>0){glow(860,420,200,rgba(RED,.5),1);T('!',860,420,130,{c:RED})}}},
- {a:10.8,b:12.2,lb:1,shake:6,cam:()=>K(960,540,1),
-  draw:(lt)=>{blurLayer(14,()=>{ctx.fillStyle='#ececec';ctx.fillRect(-200,-200,2400,1500);const R=rng(8);for(let i=0;i<50;i++){const on=Math.sin(lt*3+i)>.3;dot(R()*1920,R()*700,18+R()*30,on?'rgba(60,60,60,.5)':'rgba(160,160,160,.35)')}});
+ // обличчя: «вертиго» — обличчя наїжджає, фон відʼїжджає
+ {a:10.8,b:12.2,lb:1,shake:4,cam:(lt,d)=>({x:960,y:lerp(560,500,lt/d),z:lerp(1,1.25,ease(lt/d)),r:0}),
+  draw:(lt,d)=>{const z=lerp(1,1.25,ease(lt/d)),k=1/(z*z*1.25);
+    ctx.save();ctx.translate(960,540);ctx.scale(k,k);ctx.translate(-960,-540);
+    blurLayer(14,()=>{ctx.fillStyle='#ececec';ctx.fillRect(-1400,-1200,4800,3600);const R=rng(8);for(let i=0;i<120;i++){const on=Math.sin(lt*3+i)>.3;dot(-900+R()*3700,-500+R()*1700,18+R()*30,on?'rgba(60,60,60,.5)':'rgba(160,160,160,.35)')}});ctx.restore();
     man(960,1560,7.4,{cap:true,face:'worry',look:lt>.5?1.5:0,sweat:lt+1,key:30,shadow:false,blink:lt>1.1&&lt<1.2})}},
- {a:12.2,b:13.8,lb:1,cam:(lt,d)=>({x:960,y:540,z:1+.08*lt/d,r:0}),shake:0,
+ {a:12.2,b:13.8,lb:1,lock:lt=>lt>.95&&lt<1.25,cam:(lt,d)=>({x:lerp(1060,880,ease(lt/d)),y:lerp(600,540,ease(lt/d)),z:1+.16*ease(lt/d)+punch(12.2+lt,13.2,.14,.25),r:lerp(-.03,0,ease(lt/d))}),
   draw:(lt)=>{const press=prog(lt,1.0,1.08),bx=840,by=540,br=200;
-    blurLayer(10,()=>{ctx.fillStyle='#efefef';ctx.fillRect(-200,-200,2400,1500);for(let i=0;i<14;i++)dot(1350+(i%4)*130,150+Math.floor(i/4)*220,30,'rgba(120,120,120,.4)')});
+    blurLayer(10,()=>{ctx.fillStyle='#efefef';ctx.fillRect(-300,-300,2600,1700);for(let i=0;i<14;i++)dot(1350+(i%4)*130,150+Math.floor(i/4)*220,30,'rgba(120,120,120,.4)')});
     const outer=rectP(480,180,720,720),inner=rectP(560,260,560,560);
     shape(outer,{key:110});ctx.save();smooth(outer,true);ctx.clip();hatch(outer,46,-.8,12);ctx.restore();shape(inner,{key:111});shape(outer,{fill:null,key:110});
     glow(bx,by,320,rgba(RED,.35),1);shape(circP(bx,by+18,br,26),{key:112,fill:'#8e1d17'});shape(circP(bx,by+press*14,br,26),{key:113,fill:RED});T('АЗ-5',bx,by+press*14,150,{c:'#fff'});
@@ -408,65 +458,83 @@ const SHOTS=[
     shape([[-10,-60],[60,-75],[150,-70],[160,60],[90,85],[0,70],[-25,10]],{key:901});shape(capsule(-230,-30,10,-30,24),{key:902});line(-200,-44,-170,-44,{lw:2});shape(capsule(40,40,-50,75,20),{key:903});ctx.restore();
     if(lt>1.08){const q=prog(lt,1.08,1.5);withAlpha(1-q,()=>{for(let i=0;i<12;i++){const a=i/12*TAU;line(bx+Math.cos(a)*(250+q*80),by+Math.sin(a)*(250+q*80),bx+Math.cos(a)*(300+q*120),by+Math.sin(a)*(300+q*120),{lw:6,stroke:RED,key:i})}})}},
   post:(lt)=>{if(lt>1.1){ctx.save();ctx.globalAlpha=.12*(.5+.5*Math.sin(lt*16));ctx.fillStyle=RED;ctx.fillRect(0,0,W,H);ctx.restore()}}},
- {a:13.8,b:15.6,lb:1,dark:true,shake:lt=>4+lt*14,cam:(lt,d)=>({x:960,y:560,z:1+.25*easeIn(lt/d),r:0}),
+ {a:13.8,b:15.6,lb:1,dark:true,shake:lt=>4+lt*14,cam:(lt,d)=>({x:lerp(900,1000,lt/d),y:560,z:1+.3*easeIn(lt/d),r:lerp(-.02,.05,easeIn(lt/d))}),
   draw:(lt)=>{const heat=easeIn(prog(lt,.4,1.7));coreCutaway(13.8+lt,ease(prog(lt,0,1.3)),heat);if(heat>.5)glow(960,600,900,rgba(RED,.55),(heat-.5)*2)},
   post:(lt)=>{const w=prog(lt,1.35,1.8);if(w>0){ctx.fillStyle=`rgba(255,255,255,${w})`;ctx.fillRect(0,0,W,H)}}},
- {a:15.6,b:15.8,lb:1,cam:()=>K(960,540,1),draw:()=>{ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);for(let i=0;i<24;i++){const a=i/24*TAU;line(960+Math.cos(a)*120,540+Math.sin(a)*120,960+Math.cos(a)*1400,540+Math.sin(a)*1400,{lw:3,stroke:i%3?INK:RED,amp:3,key:i})}}},
- {a:15.8,b:23.2,ref:[1010,560],lb:t=>1-prog(t,17.7,18.5),whipOut:[-1500,0],vx:t=>t<18.6?1000:870,
-  shake:(lt)=>{const t=15.8+lt;return t>=BOOM&&t<FREEZE?32*Math.pow(1-prog(t,BOOM,FREEZE),1.5):0},
-  cam:(lt)=>{const t=15.8+lt;if(t<FREEZE)return K(1010,560,1.12);const p=ease(prog(t,FREEZE,18.8));const q=ease(prog(t,19.0,23.2));
-    return{x:lerp(lerp(1010,1000,p),760,q),y:lerp(lerp(560,620,p),800,q),z:lerp(lerp(1.12,1.35,p),1.7,q),r:Math.sin(Math.PI*p)*.035}},
-  draw:(lt)=>{const t=15.8+lt,frozen=t>=FREEZE;const P=P0;
-    const orbit=Math.sin(Math.PI*ease(prog(t,FREEZE,18.8)))*150;
-    ctx.save();ctx.translate(-orbit*.15,0);
-    exteriorWorld(t,{st:simTime(t),frozen,manhole:()=>{if(t>=18.3){const mo=easeOut(prog(t,18.3,18.6))*90;shape(ellP(P.x,P.y+2,52,12,0,16),{key:801,fill:INK});shape(ellP(P.x+mo,P.y-2+mo*.05,52,12,0,16),{key:802,fill:'#dcdcdc'})}}});
-    if(t>=18.6){const g=Math.sin(t*6);
-      if(t<19.3){const q=back(prog(t,18.6,19.2));ctx.save();ctx.beginPath();ctx.rect(P.x-200,P.y-400,400,404);ctx.clip();uncle(P.x,P.y+lerp(190,0,q),P.s,{aL:2.6,aR:2.6,headRef:false});ctx.restore()}
-      else uncle(P.x,P.y,P.s,{mouth:mouthAt(t),aR:t>20.6?1.9+.3*g:.15,aL:t<20.5?2.7:.15,look:t<20.5?Math.sin(t*3):.5})}
-    ctx.restore()},
-  post:(lt)=>{const t=15.8+lt;if(t>=FREEZE&&t<FREEZE+.9){const q=prog(t,FREEZE,FREEZE+.9);withAlpha(1-q,()=>{shape(circP(1060,300,80+q*1400,48),{fill:null,lw:6,amp:2,key:1});shape(circP(1060,300,40+q*1100,48),{fill:null,lw:2.5,amp:2,key:2})})}
-    if(t>=FREEZE){ctx.save();ctx.globalAlpha=.05*prog(t,FREEZE,FREEZE+.4);ctx.fillStyle='#3b4a6b';ctx.fillRect(0,0,W,H);ctx.restore()}}},
- {a:23.2,b:28.6,whipIn:[-1500,0],whipOut:[-1500,0],vx:()=>960,
-  cam:(lt)=>{const ux=unTurb(lt);return{x:ux+180,y:560+12*Math.sin(lt*1.3),z:1.0,r:0}},
-  draw:(lt)=>{const t=23.2+lt,spin=40*Math.exp(-lt*.45)*lt+lt*8;turbineHall(t,spin);const ux=unTurb(lt),run=lt>.25&&lt<4.5;
-    if(run)runFx(ux,960,1.5,1,t);uncle(ux,960,1.5,{mouth:mouthAt(t),walk:run?t*34:undefined,stride:16,aL:run?.15+.9*Math.sin(t*34):(lt>4.5?2.3:.15),aR:run?.15-.9*Math.sin(t*34):.15,rot:run?.12:0,look:run?1:-.5,flip:lt>4.6?-1:1});
-    par(1.5,()=>blurLayer(6,railing))}},
- {a:28.6,b:33.8,whipIn:[-1500,0],whipOut:[0,-1300],vx:()=>960,
-  cam:(lt,d)=>camPath([[0,K(2150,520,1.25)],[1,K(2030,540,1.32)]],lt/d),
-  draw:(lt)=>{const t=28.6+lt;const spin=lt*lt*1.4;const hh=1+Math.floor(spin*12/60)%12,mm=Math.floor(spin*12)%60;
-    controlRoom(t,{clock:[hh,mm,Math.floor(spin*720)%60]});operators(t,true);
-    shape(circP(1880,430,95,24),{key:950,fill:'#fff'});const v=lerp(.5,.012,ease(prog(lt,.8,3)));gauge(1880,470,80,v,{lw:2});
-    uncle(2150,975,2.1,{mouth:mouthAt(t),aL:2.3+.25*Math.sin(t*5),aR:.6,look:-1});
-    par(1.6,()=>blurLayer(7,chairs))}},
- {a:33.8,b:39.2,whipIn:[0,-1300],whipOut:[0,1300],vx:()=>960,
-  cam:(lt)=>{const u=ease(prog(lt,0,2.6));return{x:lerp(960,960,u),y:lerp(880,560,u),z:lerp(2.1,1.0,u)+.03*prog(lt,2.6,5.4),r:lerp(.05,0,u)}},
-  draw:(lt)=>{const t=33.8+lt;const ux=lerp(280,1650,sstep(prog(lt,.5,4.6)));const lifts=RODX.map(([x])=>ease(prog(ux,x-40,x+160)));centralHall(t,lifts);
-    const run=lt>.5&&lt<4.6;if(run)runFx(ux,935,1.3,1,t);uncle(ux,935,1.3,{mouth:mouthAt(t),walk:run?t*34:undefined,stride:16,aL:run?2.6:.15,aR:run?.15-.9*Math.sin(t*34):.15,rot:run?.12:0,look:1})}},
- {a:39.2,b:44.6,dark:true,whipIn:[0,1300],whipOut:[0,1300],vx:()=>1000,
-  cam:(lt,d)=>({x:960+20*Math.sin(lt*.8),y:lerp(980,520,ease(lt/d)),z:1.05,r:.015*Math.sin(lt*.7)}),
-  draw:(lt,d)=>{const t=39.2+lt,heat=ease(prog(lt,.3,5));channelInterior(t,heat);const uy=lerp(980,520,ease(lt/d))+180+18*Math.sin(t*2.2);
-    for(let k=0;k<4;k++){const by=uy-300-((t*140+k*55)%220);shape(circP(1205+Math.sin(t*3+k)*6,by,5+k%2*3,8),{fill:null,lw:2,key:k})}
-    uncle(1170,uy,1.55,{mask:true,aL:2.2+.4*Math.sin(t*3),aR:2.4+.4*Math.sin(t*3+1),walk:t*6,stride:8,rot:.08*Math.sin(t*1.5)})}},
- {a:44.6,b:50.0,dark:true,whipIn:[0,1300],whipOut:[1500,0],vx:()=>980,
-  shake:(lt)=>lt>2.6?Math.min(14,(lt-2.6)*10):0,
-  cam:(lt)=>{const rb=rodY(lt);return{x:980,y:clamp(rb-120,300,1100),z:1.1,r:0}},
-  draw:(lt)=>{const t=44.6+lt,rb=rodY(lt),flare=ease(prog(lt,2.3,3.6));rodScene(t,rb,flare);const uy=clamp(rodY(lt)-120,300,1100)+300;
-    uncle(1260,uy,1.5,{mask:true,aL:lt>1.2?1.6:.4,aR:2.6,flip:-1,rot:-.05,face:'o'})}},
- {a:50.0,b:57.4,ref:[1010,560],whipIn:[1500,0],vx:()=>960,
-  shake:(lt)=>{const t=50+lt;return t>=UNFREEZE?40*Math.pow(1-prog(t,UNFREEZE,UNFREEZE+1.6),2):0},
-  cam:(lt)=>{const t=50+lt;if(t<UNFREEZE){const q=ease(prog(t,50,55));return{x:1000,y:lerp(660,740,q),z:lerp(1.3,1.55,q),r:0}}const q=easeOut(prog(t,UNFREEZE,56.6));return{x:1000,y:lerp(740,560,q),z:lerp(1.55,1.12,q),r:0}},
-  draw:(lt)=>{const t=50+lt,frozen=t<UNFREEZE;exteriorWorld(t,{st:simTime(t),frozen,manhole:()=>{shape(ellP(P0.x,P0.y+2,52,12,0,16),{key:801,fill:INK});shape(ellP(P0.x+90,P0.y+2,52,12,0,16),{key:802,fill:'#dcdcdc'})}});
-    const E=E0;if(t<UNFREEZE){const snap=prog(t,55.0,55.3);uncle(E.x,E.y,E.s,{mouth:mouthAt(t),sweat:t<52.5?t:0,aL:t<53?.4+.2*Math.sin(t*9):.15,aR:snap>0?lerp(.15,2.5,snap):(t<53?.4+.2*Math.sin(t*9+1):.15)})}
-    else{const q=t-UNFREEZE;if(q<2.2)uncle(E.x+900*q,E.y-650*q+380*q*q,E.s,{face:'o',rot:q*7,aL:2.8,aR:2.8,walk:q*40,stride:14,headRef:false})}},
-  post:(lt)=>{const t=50+lt;if(t<UNFREEZE){ctx.save();ctx.globalAlpha=.05*prog(UNFREEZE-t,0,.2);ctx.fillStyle='#3b4a6b';ctx.fillRect(0,0,W,H);ctx.restore()}
-    if(t>=UNFREEZE&&t<UNFREEZE+1.2)T('ой!',1300+600*(t-UNFREEZE),320-200*(t-UNFREEZE),90,{c:RED,a:1-prog(t,UNFREEZE+.8,UNFREEZE+1.2),rot:-.2})}},
- {a:57.4,b:61,cam:(lt,d)=>({x:960,y:540,z:1+.03*lt/d,r:0}),
+ {a:15.6,b:15.8,lb:1,lock:()=>1,cam:()=>K(960,540,1),draw:()=>{ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);for(let i=0;i<24;i++){const a=i/24*TAU;line(960+Math.cos(a)*120,540+Math.sin(a)*120,960+Math.cos(a)*1400,540+Math.sin(a)*1400,{lw:3,stroke:i%3?INK:RED,amp:3,key:i})}}},
+ /* ---------- вибух -> стоп-кадр -> дядько ---------- */
+ {a:15.8,b:LT.L2,ref:[1010,560],lb:t=>1-prog(t,17.7,18.5),vx:t=>t<18.6?1000:840,
+  shake:(lt,t)=>t>=BOOM&&t<FREEZE?32*Math.pow(1-prog(t,BOOM,FREEZE),1.5):0,
+  cam:(lt,d,t)=>{if(t<FREEZE){const u=prog(t,15.8,FREEZE);return{x:lerp(980,1040,u),y:lerp(600,540,ease(u)),z:lerp(1.0,1.14,u),r:0}}
+    const p=ease(prog(t,FREEZE,18.8));const q=ease(prog(t,18.9,LT.L2));
+    return{x:lerp(lerp(1040,1000,p),780,q),y:lerp(lerp(540,620,p),800,q),z:lerp(lerp(1.14,1.35,p),1.75,q),r:Math.sin(Math.PI*p)*.035}},
+  draw:(lt,d,t)=>sceneExt1(t),
+  post:(lt,d,t)=>{if(t>=FREEZE&&t<FREEZE+.9){const q=prog(t,FREEZE,FREEZE+.9);withAlpha(1-q,()=>{shape(circP(1060,300,80+q*1400,48),{fill:null,lw:6,amp:2,key:1});shape(circP(1060,300,40+q*1100,48),{fill:null,lw:2.5,amp:2,key:2})})}freezeTint(t)}},
+ // середній план дядька: дуга навколо, на «давайте» — кран-удар
+ {a:LT.L2,b:S_.TURB,ref:[720,800],whipOut:[-1500,0],
+  cam:(lt,d,t)=>{const u=ease(lt/d);return{x:lerp(860,700,u),y:lerp(760,790,u),z:lerp(2.2,2.5,u)+punch(t,K_.GO,.25,.6),r:lerp(-.03,.025,u)}},
+  draw:(lt,d,t)=>sceneExt1(t),post:(lt,d,t)=>freezeTint(t)},
+ /* ---------- машинний зал ---------- */
+ {a:S_.TURB,b:S_.TURB+2.3,whipIn:[-1500,0],vx:()=>900,
+  cam:(lt,d,t)=>{const ux=unTurb(lt);return{x:ux+220,y:lerp(500,580,lt/2.3),z:lerp(.95,1.05,lt/2.3),r:-.015}},
+  draw:(lt,d,t)=>sceneTurb(t)},
+ {a:S_.TURB+2.3,b:S_.CR2,whipOut:[-1500,0],subj:(t)=>unTurb(t-S_.TURB),
+  cam:(lt,d,t)=>{const L=t-S_.TURB,ux=unTurb(L),run=prog(L,2.3,4.5);return{x:lerp(ux+40,4300,prog(L,4.4,5.6)),y:lerp(780,700,ease(prog(L,2.3,d+2.3))),z:lerp(1.75,1.45,ease(prog(L,2.3,d+2.3))),r:lerp(.035,-.01,ease(run))}},
+  draw:(lt,d,t)=>sceneTurb(t)},
+ /* ---------- пультова: годинник летить, відʼїзд до дядька ---------- */
+ {a:S_.CR2,b:S_.CR2+2.4,whipIn:[-1500,0],
+  cam:(lt)=>{const u=ease(prog(lt,.5,2.4));return{x:lerp(2300,2120,u),y:lerp(170,600,u),z:lerp(3.4,1.45,u),r:lerp(.06,0,u)}},
+  draw:(lt,d,t)=>sceneCR2(t)},
+ {a:S_.CR2+2.4,b:S_.HALL,whipOut:[0,-1300],ref:[2100,560],
+  cam:(lt,d)=>{const u=ease(lt/d);return{x:lerp(1960,2160,u),y:lerp(560,600,u),z:lerp(1.25,1.6,u),r:lerp(-.02,.02,u)}},
+  draw:(lt,d,t)=>sceneCR2(t)},
+ /* ---------- центральний зал ---------- */
+ {a:S_.HALL,b:S_.HALL+2.3,whipIn:[0,-1300],
+  cam:(lt)=>{const u=ease(prog(lt,0,2.3));return{x:lerp(700,hallX(lt)+260,u*.6),y:lerp(880,600,u),z:lerp(2.1,1.15,u),r:lerp(.05,0,u)}},
+  draw:(lt,d,t)=>sceneHall(t)},
+ {a:S_.HALL+2.3,b:K_.BRAVE-.25,subj:t=>hallX(t-S_.HALL),
+  cam:(lt,d,t)=>{const L=t-S_.HALL,ux=hallX(L);return{x:ux-120,y:lerp(820,760,lt/d),z:1.8,r:.03}},
+  draw:(lt,d,t)=>sceneHall(t)},
+ {a:K_.BRAVE-.25,b:S_.CHAN,whipOut:[0,1300],ref:[1650,700],
+  cam:(lt,d,t)=>({x:lerp(1500,1640,ease(lt/d)),y:lerp(640,720,ease(lt/d)),z:lerp(1.5,2.3,ease(lt/d))+punch(t,K_.BRAVE,.15,.5),r:lerp(-.04,0,ease(lt/d))}),
+  draw:(lt,d,t)=>sceneHall(t)},
+ /* ---------- всередині каналу ---------- */
+ {a:S_.CHAN,b:S_.CHAN+3.8,dark:true,whipIn:[0,1300],vx:()=>1000,
+  cam:(lt,d,t)=>({x:960+40*Math.sin(lt*.8),y:chanY(lt),z:lerp(1.0,1.12,lt/d),r:.02*Math.sin(lt*.7)}),
+  draw:(lt,d,t)=>sceneChan(t)},
+ {a:S_.CHAN+3.8,b:K_.PEDAL-.15,dark:true,
+  cam:(lt,d,t)=>{const U=chanUncle(t);const u=ease(lt/d);return{x:U.x-lerp(140,40,u),y:U.y-200,z:lerp(2.0,2.5,u),r:lerp(-.05,.03,u)}},
+  draw:(lt,d,t)=>sceneChan(t)},
+ {a:K_.PEDAL-.15,b:S_.ROD,dark:true,whipOut:[0,1300],shake:(lt)=>4+lt*2,
+  cam:(lt,d,t)=>{const U=chanUncle(t),u=easeOut(prog(lt,0,1.2));return{x:lerp(U.x,1000,u),y:lerp(U.y-200,U.y-280,u),z:lerp(2.8,1.1,u)+.06*prog(lt,1.2,d),r:lerp(.06,-.02,u)}},
+  draw:(lt,d,t)=>sceneChan(t)},
+ /* ---------- стрижень з графітовим кінчиком ---------- */
+ {a:S_.ROD,b:K_.FAST-.5,dark:true,whipIn:[0,1300],vx:()=>980,
+  cam:(lt,d)=>({x:lerp(1060,960,lt/d),y:rodCamY(lt),z:lerp(1.05,1.25,lt/d),r:lerp(.03,-.02,lt/d)}),
+  draw:(lt,d,t)=>sceneRod(t)},
+ {a:K_.FAST-.5,b:K_.FAST+2.2,dark:true,shake:(lt)=>lt>.5?Math.min(16,(lt-.5)*14):0,
+  cam:(lt,d,t)=>{const rb=rodY(t-S_.ROD);return{x:lerp(1000,960,lt/d),y:rb-120,z:lerp(2.2,2.6,lt/d)+punch(t,K_.FAST,.3,.5),r:lerp(-.06,.04,lt/d)}},
+  draw:(lt,d,t)=>sceneRod(t)},
+ {a:K_.FAST+2.2,b:S_.EXT2,dark:true,whipOut:[1500,0],shake:()=>10,
+  cam:(lt,d,t)=>{const u=easeOut(prog(lt,0,d));const rb=rodY(t-S_.ROD);return{x:960,y:lerp(rb-120,rb-260,u),z:lerp(1.6,.92,u),r:lerp(.03,0,u)}},
+  draw:(lt,d,t)=>sceneRod(t)},
+ /* ---------- назад надвір: підсумок, «відмерзаємо», полетів ---------- */
+ {a:S_.EXT2,b:LT.L9-.15,ref:[1010,560],whipIn:[1500,0],vx:()=>960,
+  cam:(lt,d,t)=>{const u=ease(lt/d);return{x:lerp(1160,1000,u),y:lerp(640,740,u),z:lerp(1.15,1.55,u)+punch(t,K_.ALL,.1,.6),r:lerp(-.02,.01,u)}},
+  draw:(lt,d,t)=>sceneExt2(t),post:(lt,d,t)=>ext2Post(lt,t)},
+ {a:LT.L9-.15,b:UNFREEZE,ref:[1000,780],lock:(lt,t)=>t>SNAP&&t<SNAP+.35,
+  cam:(lt,d,t)=>{const u=ease(prog(t,LT.L9-.15,SNAP));return{x:lerp(940,1010,u),y:lerp(800,770,u),z:lerp(2.6,3.0,u)+punch(t,SNAP+.25,.12,.3),r:lerp(.03,0,u)}},
+  draw:(lt,d,t)=>sceneExt2(t),post:(lt,d,t)=>ext2Post(lt,t)},
+ {a:UNFREEZE,b:S_.END,ref:[1010,560],vx:t=>clamp(960+(t-UNFREEZE)*500,960,1370),
+  shake:(lt,t)=>40*Math.pow(1-prog(t,UNFREEZE,UNFREEZE+1.6),2),
+  cam:(lt,d,t)=>{const q=easeOut(prog(t,UNFREEZE,UNFREEZE+1));return{x:lerp(1000,1250,q),y:lerp(760,520,q),z:lerp(1.9,1.0,q),r:lerp(-.05,0,q)}},
+  draw:(lt,d,t)=>sceneExt2(t),post:(lt,d,t)=>ext2Post(lt,t)},
+ /* ---------- фінальна картка ---------- */
+ {a:S_.END,b:DUR+1,lock:(lt)=>lt>2.2,cam:(lt,d)=>({x:lerp(990,960,ease(prog(lt,0,2.2))),y:lerp(560,540,ease(prog(lt,0,2.2))),z:1+.06*ease(prog(lt,0,2.2)),r:0}),
   draw:(lt)=>{line(-100,860,2020,860,{key:13});marks(16,0,870,1920,150,30);
     T('Чому вибухнув Чорнобиль?',960,300,96,{a:prog(lt,.1,.5)});T('далі: чому затонув «Титанік»?',960,420,52,{w:500,c:GREY,a:prog(lt,.6,1)});
     uncle(960,880,1.9,{soot:true,face:'smile',aR:2.4+.35*Math.sin(lt*9),headRef:false});withAlpha(.7,()=>{for(let i=0;i<3;i++){const x=920+i*40,y=560-((lt*50+i*20)%50);line(x,y,x+h(i,1)*5,y-16,{lw:2,amp:.6,key:i})}})}},
 ];
-function unTurb(lt){return lerp(520,4380,sstep(prog(lt,.25,4.5)))}
-function rodY(lt){return lerp(-100,1250,ease(prog(lt,.2,3.2)))}
 
 /* ---------- папір, зерно, віньєтка ---------- */
 const GRAIN=[0,1,2].map(s=>{const c=document.createElement('canvas');c.width=480;c.height=270;const g=c.getContext('2d'),R=rng(100+s);
@@ -482,15 +550,17 @@ function finish(t,frameW,frameH){
 }
 
 /* ---------- рендер шота ---------- */
+function vxAt(S,t){if(S.vx)return S.vx(t);if(S.subj){const c=S.cam(t-S.a,S.b-S.a,t);return clamp((S.subj(t)-c.x)*c.z+960,550,1370)}return 960}
 function shotAt(t){return SHOTS.find(s=>t>=s.a&&t<s.b)||SHOTS[SHOTS.length-1]}
 function renderShot(S,t){
   const lt=t-S.a,d=S.b-S.a;dark(!!S.dark);
   ctx.save();ctx.fillStyle=PAPER;ctx.fillRect(0,0,W,H);
-  const c=S.cam(lt,d);const sh=typeof S.shake==='function'?S.shake(lt):(S.shake||0);
-  c.sx=sh*wob1(t,0);c.sy=sh*wob1(t,5);c.rx=S.ref?S.ref[0]:960;c.ry=S.ref?S.ref[1]:540;CAM=c;
+  const c=S.cam(lt,d,t);const sh=typeof S.shake==='function'?S.shake(lt,t):(S.shake||0);
+  const fl=S.lock&&S.lock(lt,t)?0:1; // «дихання» камери: завжди в русі, крім навмисних стоп-моментів
+  c.sx=sh*wob1(t,0)+fl*(9*Math.sin(t*.63)+4*Math.sin(t*1.71+2));c.sy=sh*wob1(t,5)+fl*(6*Math.sin(t*.81+1)+3*Math.sin(t*2.3));c.r=(c.r||0)+fl*.005*Math.sin(t*.47+.5);c.z*=1+fl*.012*Math.sin(t*.37);c.rx=S.ref?S.ref[0]:960;c.ry=S.ref?S.ref[1]:540;CAM=c;
   ctx.translate(W/2+c.sx,H/2+c.sy);ctx.rotate(c.r||0);ctx.scale(c.z,c.z);ctx.translate(-c.x,-c.y);
-  S.draw(lt,d);ctx.restore();
-  if(S.post){ctx.save();S.post(lt,d);ctx.restore()}
+  S.draw(lt,d,t);ctx.restore();
+  if(S.post){ctx.save();S.post(lt,d,t);ctx.restore()}
   dark(false);
 }
 function renderFrame(t){ // кадр сцени в координатах 1920x1080 (з whip-змазом)
@@ -507,13 +577,13 @@ function draw(t){
   const S=shotAt(t);
   if(!VERT){renderFrame(t);finish(t,W,H);bubble(t,HEAD,{bx:50,by:40,bw:840,maxw:760,size:50,lh:60,up:false});card(t,{cx:1650,cy:210})}
   else{
-    const PX=30,PY=520,PW=1020,WW=1100,sc=PW/WW,PH=1080*sc,x0=(S.vx?S.vx(t):960)-WW/2;
+    const PX=30,PY=520,PW=1020,WW=1100,sc=PW/WW,PH=1080*sc,x0=vxAt(S,t)-WW/2;
     ctx.save();ctx.beginPath();ctx.rect(PX,PY,PW,PH);ctx.clip();ctx.translate(PX,PY);ctx.scale(sc,sc);ctx.translate(-x0,0);renderFrame(t);ctx.restore();
     finish(t,cv.width,cv.height);
     shape(rectP(PX,PY,PW,PH),{fill:null,lw:3.6,key:990});
     bubble(t,HEAD,{bx:40,by:1580,bw:1000,maxw:920,size:54,lh:64,up:true});card(t,{cx:540,cy:378,s:.8});
   }
-  const fade=Math.max(1-t/.4,1-(DUR-t)/.6,1-Math.abs(t-57.4)/.2);
+  const fade=Math.max(1-t/.4,1-(DUR-t)/.6,1-Math.abs(t-S_.END)/.2);
   if(fade>0){ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle=`rgba(255,255,255,${clamp(fade)})`;ctx.fillRect(0,0,cv.width,cv.height)}
 }
 window.renderOverlay=items=>{ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,cv.width,cv.height);BOIL=0;
