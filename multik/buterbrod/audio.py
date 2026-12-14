@@ -178,30 +178,54 @@ for i, f in enumerate((783.99, 1046.5)): at(K["BON"] + i * .15, tone(f, 1.0, 0.0
 E = S["END"]
 for f in (261.63, 329.63, 392.0, 493.88): at(E + 0.3, tone(f, 3.0, 0.01, 1.0, (1, 0.4, 0.15)), 0.035)
 
-# ================= МУЗИКА: лінивий лоу-фай біт ~82 bpm =================
-beat = 60 / 82; M0, M1 = 0.0, DUR - 0.5
-chords = [(146.83, 174.61, 220.0, 261.63), (98.0, 174.61, 246.94, 293.66), (130.81, 164.81, 246.94, 329.63), (110.0, 164.81, 196.0, 261.63)]
-nb = int((M1 - M0) / beat)
+# ================= МУЗИКА: легкий теплий біт (родес + маримба), ~92 bpm =================
+def rhodes(f, d, g=1.0):
+    t = tt(d); e = env(t, 0.006, d * 0.45)
+    ph = 2 * np.pi * f * t
+    return np.sin(ph + 1.2 * np.exp(-t * 6) * np.sin(ph)) * e * (1 + 0.12 * np.sin(2 * np.pi * 4.5 * t)) * g
+
+
+def marimba(f, d=0.5):
+    t = tt(d)
+    return (np.sin(2 * np.pi * f * t) + 0.25 * np.sin(2 * np.pi * f * 4 * t) * np.exp(-t * 30)) * env(t, 0.002, 0.16)
+
+
+bpm = 92; beat = 60 / bpm; M1 = S["END"] + 0.05
+NOTE = lambda m: 440 * 2 ** ((m - 69) / 12)
+CH = [(48, [64, 67, 71, 74]), (45, [64, 67, 69, 72]), (50, [65, 69, 72, 74]), (43, [65, 67, 71, 74])]   # Cmaj9 Am7 Dm9 G7sus-ish
+MEL = [76, 79, 81, 79, 76, 74, 72, 74, 76, 74, 72, 69, 67, 69, 72, 74]
+nb = int(M1 / beat)
 for b in range(nb):
-    s = M0 + b * beat; bar = (b // 4) % 4; ch = chords[bar]; sw = beat * 0.56
-    if b % 4 == 0:          # акорд «родес»
-        for j, f in enumerate(ch[1:]): at(s + j * 0.015, tone(f, beat * 4, 0.02, 1.4, (1, 0.25, 0.06)), 0.018, mus)
-        at(s, tone(ch[0] / 2, beat * 2, 0.01, 0.6, (1, 0.5, 0.1)), 0.07, mus)
-    if b % 4 == 2: at(s + sw, tone(ch[0] / 2, beat, 0.01, 0.3, (1, 0.5)), 0.05, mus)
-    if b % 2 == 0: at(s, thud(52, 0.4), 0.28, mus)
-    if b % 4 == 3: at(s + sw, thud(52, 0.3), 0.15, mus)
-    if b % 2 == 1: n = noise(0.18); at(s, lowpass(n - lowpass(n, 900), 5000) * env(tt(.18), .002, .05), 0.16, mus)
-    for k in (0, 1):
-        n = noise(0.05); at(s + k * sw, (n - lowpass(n, 6000)) * env(tt(.05), .001, .012), 0.035 * (1 if k == 0 else 0.6), mus)
-crack = np.zeros(N)
-for i in rnd.integers(0, N - 100, int(DUR * 9)): crack[i] = rnd.uniform(-1, 1)
-mus += lowpass(crack, 3000) * 0.08 + lowpass(rnd.uniform(-1, 1, N), 800) * 0.004
-mus = lowpass(mus, 5000)
-# тиша на «запис зупинився» перед котом
-a, b = int((K["CATNO"] - 0.5) * SR), int((S["L14"] + 0.2) * SR); mus[a:b] *= np.linspace(1, 0, b - a) ** 4
+    s = b * beat; bar = (b // 4) % 4; root, ch = CH[bar]; pos = b % 4; sw = beat * 0.58
+    if pos == 0:
+        for k_, m in enumerate(ch): at(s + k_ * 0.012, rhodes(NOTE(m), beat * 3.8), 0.022, mus)
+    if pos == 2: 
+        for k_, m in enumerate(ch[1:]): at(s + sw + k_ * 0.01, rhodes(NOTE(m), beat * 1.2), 0.012, mus)
+    if pos in (0, 2): at(s, tone(NOTE(root - 12) if pos == 0 else NOTE(root - 5), beat * 1.6, 0.012, 0.5, (1, 0.35, 0.08)), 0.09, mus)
+    if pos == 1: at(s + sw, tone(NOTE(root - 12), beat * 0.6, 0.01, 0.2, (1, 0.3)), 0.05, mus)
+    if pos in (0, 2) or (pos == 3 and bar % 2): at(s + (sw if pos == 3 else 0), thud(55, 0.3), 0.16, mus)
+    if pos in (1, 3):
+        n = noise(0.12); at(s, band(n, 1500, 6000) * env(tt(0.12), 0.001, 0.025), 0.10, mus)       # снеп
+    for k_ in (0, 1):
+        n = noise(0.04); at(s + k_ * sw, (n - lowpass(n, 7000)) * env(tt(0.04), 0.002, 0.01), 0.022 * (1 if k_ else 0.6), mus)  # шейкер
+    phrase = (b // 16) % 4
+    if phrase in (1, 3) and b * beat > 8:                                                           # мелодія через фразу
+        m = MEL[b % 16] + (0 if phrase == 1 else 2 * (b % 2 == 0))
+        at(s, marimba(NOTE(m)), 0.035, mus)
+        if b % 2 == 0: at(s + sw, marimba(NOTE(m - 3 if m - 3 in (64, 67, 69, 72, 74, 76) else m)), 0.02, mus)
+# фінальний акорд
+for k_, m in enumerate([48, 64, 67, 71, 74, 79]): at(M1 + k_ * 0.03, rhodes(NOTE(m), 4.0), 0.025, mus)
+# реверб (FFT-згортка з шумовим хвостом)
+irn = int(1.1 * SR); ir = rnd.uniform(-1, 1, irn) * np.exp(-np.arange(irn) / SR / 0.35); ir = lowpass(ir, 4000); ir /= np.sqrt(np.sum(ir ** 2))
+L = 1 << int(np.ceil(np.log2(N + irn)))
+wet = np.fft.irfft(np.fft.rfft(mus, L) * np.fft.rfft(ir, L), L)[:N]
+mus = mus * 0.8 + wet * 0.35
+mus = lowpass(mus, 7000)
+mus[: int(1.0 * SR)] *= np.linspace(0, 1, int(1.0 * SR))
+a, b = int((K["CATNO"] - 0.5) * SR), int((S["L14"] + 0.2) * SR); mus[a:b] *= np.linspace(1, 0, b - a) ** 4   # «запис зупинився»
 ve = lowpass(np.abs(vo), 6); ve = np.clip(ve / max(1e-6, np.percentile(ve[ve > 1e-4], 60)), 0, 1)
 out = np.tanh(out * 1.3) / np.tanh(1.3) * 0.7
-out += mus * (1 - 0.5 * ve) * 1.1 + vo
+out += mus * (1 - 0.45 * ve) * 1.6 + vo
 out = np.tanh(out * 1.1) / np.tanh(1.1)
 out *= 0.9 / max(1e-6, np.max(np.abs(out)))
 out[-int(0.8 * SR):] *= np.linspace(1, 0, int(0.8 * SR))
