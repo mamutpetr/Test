@@ -327,8 +327,8 @@ SHOTS.push(
   post:(lt,d,t)=>{const L=[['стіл короткий',K_.SUM],['ти короткий',K_.SUM+1.4],['масло — знизу',K_.SUM+2.6],['це фізика',K_.SUM+5.0]];L.forEach(([s,t0],i)=>boxTxt(t,t0,s,330+(i%2)*90,520+i*110,52,{rot:h(i,3)*.05,c:i===3?RED:'#1c1c1c'}));
     stamp(t,K_.BON,'СМАЧНОГО',1500,560,100,-.08)}},
  {a:S_.END,b:DUR+1,cam:()=>K(960,540,1,0),
-  draw:(lt,d,t)=>{for(let i=0;i<5;i++)shape(circP(960,1300,500+i*160,60),{fill:null,lw:2,stroke:'#8ab4e8',key:i});T('Чому бутерброд падає маслом донизу?',960,400,84);
-    T('(бо фізика)',960,500,46,{c:GREY});ctx.save();ctx.translate(960,800);ctx.rotate(Math.sin(t*2)*.3);toast2d(0,0,2.2,Math.PI+Math.sin(t*1.3)*.2,{face:'calm'});ctx.restore();cat2d(1300,1000,1.3,{flip:-1,sleepy:true})},
+  draw:(lt,d,t)=>{for(let i=0;i<5;i++)shape(circP(960,1500,500+i*160,60),{fill:null,lw:2,stroke:'#8ab4e8',key:i});
+    studioEndCard(t,S_.END,'Чому бутерброд падає маслом донизу?');cat2d(1560,1040,1.1,{flip:-1,sleepy:true})},
   post:()=>{}},
 );
 function sledX(t){const t0=S_.L10+1.4;if(t<t0)return 0;const tc=Math.min(t,K_.STOP)-t0;let x=.5*6000*tc*tc;if(t>K_.STOP){const v=6000*tc;x+=v*.12*(1-Math.exp(-(t-K_.STOP)*8))}return x}

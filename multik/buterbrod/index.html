@@ -242,7 +242,7 @@ function draw(t){
   TNOW=t;BOIL=Math.floor(t*8)%3;HEAD=null;
   ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#fff';ctx.fillRect(0,0,cv.width,cv.height);
   const S=shotAt(t);
-  if(!VERT){renderFrame(t);finish(t,W,H);bubble(t,HEAD,{bx:50,by:40,bw:840,maxw:760,size:50,lh:60,up:false});card(t,{cx:1650,cy:210})}
+  if(!VERT){renderFrame(t);finish(t,W,H);bubble(t,HEAD,{bx:50,by:40,bw:840,maxw:760,size:50,lh:60,up:false});card(t,{cx:1650,cy:210});if(typeof studioWatermark==='function')studioWatermark(t)}
   else{
     const PX=30,PY=520,PW=1020,WW=1100,sc=PW/WW,PH=1080*sc,x0=vxAt(S,t)-WW/2;
     ctx.save();ctx.beginPath();ctx.rect(PX,PY,PW,PH);ctx.clip();ctx.translate(PX,PY);ctx.scale(sc,sc);ctx.translate(-x0,0);renderFrame(t);ctx.restore();
@@ -265,5 +265,6 @@ window.DUR=DUR;window.renderAt=draw;
 </script>
 <script src="engine3d.js"></script>
 <script src="buterbrod3d.js"></script>
+<script src="logo.js"></script>
 </body>
 </html>
